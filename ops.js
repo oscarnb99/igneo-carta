@@ -90,7 +90,8 @@ function book(){
     <label>Teléfono (WhatsApp)<input id="bphone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="600 000 000" required></label>
     <label><span>Comentario <i class="opt">(opcional)</i></span><textarea id="bnotes" rows="2" maxlength="300" placeholder="Terraza, trona, celebración…"></textarea></label>
     <button class="cta" id="bsend" type="submit">Solicitar reserva</button>
-    <p class="fine">Usamos tu teléfono solo para confirmar esta reserva.</p>${demoNote()}
+    <details class="pinfo"><summary>Usamos tu teléfono solo para confirmar esta reserva. <u>Protección de datos</u></summary>
+    <p><b>Responsable:</b> ${IG.esc((window.LEGAL||{}).titular||'')}. <b>Finalidad:</b> gestionar tu reserva y confirmarla por teléfono o WhatsApp. <b>Base legal:</b> tu solicitud de reserva. <b>Derechos:</b> acceso, rectificación, supresión y demás, escribiendo a ${IG.esc((window.LEGAL||{}).email||'')}. Más información en «Privacidad», al pie de la carta.</p></details>${demoNote()}
   </form>`);
   const hours=()=>{const d=$('#bdate').value,now=new Date(),cut=now.getHours()*60+now.getMinutes()+30;
     const ok=HORAS.filter(h=>d>today()||(+h.slice(0,2)*60+ +h.slice(3))>cut);const sel=$('#bhour'),prev=sel.value;

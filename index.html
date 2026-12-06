@@ -193,6 +193,36 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .qgrid figure{margin:0;background:#fff;color:#000;border-radius:12px;padding:10px;text-align:center}.qgrid svg{width:100%;height:auto;display:block}
 .qgrid figcaption{font:20px/1 Anton,Impact,sans-serif;margin-top:6px}
 @media (max-height:720px){.cv p{font-size:14px;margin-top:10px}.bkc{margin-top:12px;height:40px}.go{margin-top:12px}.eye{margin-bottom:10px}}
+.alg{font-size:11px!important;line-height:1.35!important;color:#a8998b!important;-webkit-line-clamp:3!important}
+.alg b{color:#ffb08a;font-weight:600}
+.card.clash .vid{opacity:.4}
+.card.clash h3{color:var(--mut)}
+.tabs .algbtn{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 14px;height:38px;border-radius:19px;border:1px solid #ffffff30;font:600 13px Inter,sans-serif;color:var(--ink);margin-right:4px;white-space:nowrap}
+.tabs .algbtn{position:sticky;left:0;z-index:2;background:var(--bg);box-shadow:8px 0 10px var(--bg)}
+.tabs .algbtn svg{width:16px;height:16px}
+.tabs .algbtn b{min-width:18px;height:18px;border-radius:9px;background:var(--fire);color:#fff;font-size:11px;display:none;place-items:center;padding:0 5px}
+.tabs .algbtn.on{border-color:var(--fire)}
+.tabs .algbtn.on b{display:grid}
+.algs{display:flex;flex-wrap:wrap;gap:8px}
+.ach{padding:10px 14px;border-radius:22px;background:#ffffff14;font:500 14px Inter,sans-serif;color:var(--ink);border:1px solid transparent}
+.ach.on{background:#ff5a1f26;border-color:var(--fire);color:#fff}
+.ach.on::before{content:'✕ ';font-weight:700;color:var(--fire)}
+.algok{margin:16px 0 12px;font-weight:600}
+.algact{display:flex;gap:10px;margin-bottom:14px}
+.algact button{flex:1;height:48px;border-radius:24px;font-weight:700}
+.algact .aghost{background:#ffffff14}
+.algact .ago{background:var(--fire);color:#fff}
+.fs .fa{font:500 12px/1.3 Inter,sans-serif;color:#fffb;margin-bottom:6px;text-shadow:0 1px 8px #000a}
+.fs .fa b{color:#ffb08a;font-weight:700}
+.fs.hero .fa{opacity:0}
+footer .legal{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:12px}
+footer .legal button{color:var(--ink);font:600 13px Inter,sans-serif;text-decoration:underline;text-underline-offset:3px;padding:6px 0}
+.legaltxt p,.legaltxt li{font-size:14px;line-height:1.55;color:#d9cfc4}
+.legaltxt ul{padding-left:18px}
+.atab{width:100%;border-collapse:collapse;font-size:13px}
+.atab td{padding:8px 0;border-bottom:1px solid var(--line);vertical-align:top;color:#d9cfc4}
+.atab td:first-child{font-weight:600;color:var(--ink);width:44%;padding-right:10px}
+.pinfo{margin-top:12px;color:var(--mut);font-size:12px;line-height:1.5}.pinfo summary{cursor:pointer;list-style:none}.pinfo summary::-webkit-details-marker{display:none}.pinfo u{color:var(--ink)}.pinfo p{margin:8px 0 0}
 </style>
 </head>
 <body>
@@ -222,7 +252,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 </header>
 <main class="wrap">
   <div id="menu"></div>
-  <footer>Restaurante, platos y precios de ejemplo. Vídeos de stock de Pexels, montados y etalonados para este prototipo; la banda sonora es original, compuesta para esta carta.</footer>
+  <footer><nav class="legal"><button data-legal="alergenos">Alérgenos</button><button data-legal="aviso">Aviso legal</button><button data-legal="privacidad">Privacidad</button></nav>Restaurante, platos y precios de ejemplo. Vídeos de stock de Pexels, montados y etalonados para este prototipo; la banda sonora es original, compuesta para esta carta.</footer>
 </main>
 
 <div class="fs" id="fs" role="dialog" aria-modal="true" aria-label="Spot del plato">
@@ -240,7 +270,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
     <div class="info">
       <h2 class="ttl" id="fttl"></h2>
       <p class="desc" id="fdesc"></p>
-      <div class="row"><div class="pz"><div class="nm" id="fnm"></div><div class="price" id="fprice"></div></div><button class="add" id="fadd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Añadir</button></div>
+      <div class="row"><div class="pz"><div class="nm" id="fnm"></div><div class="fa" id="falg"></div><div class="price" id="fprice"></div></div><button class="add" id="fadd"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Añadir</button></div>
     </div>
     <div class="hint">← → más platos · ↓ volver a la carta</div>
   </div>
@@ -251,22 +281,30 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 
 <script src="music.js"></script>
 <script src="data.js"></script>
+<script src="info.js"></script>
 <script>
 {
 const M=window.MENU,$=s=>document.querySelector(s);
 const SRC=window.SRC||(id=>`spots/${id}.mp4`),POS=window.POS||(id=>`spots/${id}.jpg`);
 const eur=n=>n.toLocaleString('es-ES',{style:'currency',currency:'EUR'});
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const all=[];M.forEach(s=>s.dishes.forEach(d=>{d.sec=s;all.push(d)}));
+const all=[];M.forEach(s=>s.dishes.forEach(d=>{d.sec=s;d.alg=(window.DISH_ALG||{})[d.id]||[];all.push(d)}));
+// allergens: names, the ones the guest avoids, and how each dish shows them
+const ALN=Object.fromEntries((window.ALG||[]).map(a=>a));
+let avoid=[];try{avoid=JSON.parse(localStorage.getItem('ig-avoid')||'[]').filter(k=>ALN[k])}catch(e){}
+const algText=d=>d.alg.length?d.alg.map(k=>ALN[k]).join(' · '):'Sin alérgenos declarados';
+const clash=d=>d.alg.filter(k=>avoid.includes(k));
+// full list, with the allergens the guest avoids marked
+const algHTML=d=>d.alg.length?d.alg.map(k=>avoid.includes(k)?`<b>${esc(ALN[k])}</b>`:esc(ALN[k])).join(' · '):'Sin alérgenos declarados';
 const byId=Object.fromEntries(all.map(d=>[d.id,d])),cart={};
 const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 
-$('#tabs').innerHTML=M.map(s=>`<a href="#${s.id}" data-tab="${s.id}">${esc(s.name)}</a>`).join('');
+$('#tabs').innerHTML=`<button class="algbtn" id="algbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>Alérgenos<b id="algn"></b></button>`+M.map(s=>`<a href="#${s.id}" data-tab="${s.id}">${esc(s.name)}</a>`).join('');
 $('#menu').innerHTML=M.map(s=>`<section id="${s.id}"><h2>${esc(s.name)}</h2><p class="lead">${esc(s.lead)}</p><div class="grid">${s.dishes.map(d=>`
 <article class="card"><div class="vid" data-open="${d.id}" role="button" tabindex="0" aria-label="Ver el spot de ${esc(d.name)}">
 <img src="${POS(d.id)}" alt="" loading="lazy"><video muted playsinline loop preload="none" data-src="${d.id}"></video>
 ${d.badge?`<span class="badge">${esc(d.badge)}</span>`:''}<span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></div>
-<div class="body"><h3>${esc(d.name)}</h3><p>${esc(d.desc)}</p><div class="foot"><div class="price">${eur(d.price)}<small>${esc(d.unit||'')}</small></div><button class="plus" data-add="${d.id}" aria-label="Añadir ${esc(d.name)}">${plus}</button></div></div></article>`).join('')}</div></section>`).join('');
+<div class="body"><h3>${esc(d.name)}</h3><p>${esc(d.desc)}</p><p class="alg" data-alg="${d.id}">${esc(algText(d))}</p><div class="foot"><div class="price">${eur(d.price)}<small>${esc(d.unit||'')}</small></div><button class="plus" data-add="${d.id}" aria-label="Añadir ${esc(d.name)}">${plus}</button></div></div></article>`).join('')}</div></section>`).join('');
 
 const vio=new IntersectionObserver(es=>{for(const e of es){const v=e.target;if(e.isIntersecting){if(!v.getAttribute('src'))v.src=SRC(v.dataset.src);v.play().catch(()=>{})}else v.pause()}},{rootMargin:'100px 0px',threshold:.25});
 document.querySelectorAll('.vid video').forEach(v=>vio.observe(v));
@@ -305,6 +343,7 @@ function setDish(id,swapped){
   const cue=$('#fcue');cue.classList.remove('go');cue.textContent='';
   $('#fbar').style.width='0%';fs.classList.remove('hero');
   if(!swapped){fv.pause();fv.removeAttribute('src');fv.load();fv.poster=POS(id);fv.src=SRC(id)}
+  const fa=$('#falg'),cl=clash(d);fa.innerHTML=(cl.length?'⚠ ':'')+algHTML(d);fa.classList.toggle('warn',cl.length>0);
   const nm=$('#fnm');nm.textContent=d.name;nm.classList.remove('pop');void nm.offsetWidth;nm.classList.add('pop');
   $('#fsec').textContent=d.sec.name;$('#fdesc').textContent=d.desc;
   const inSec=d.sec.dishes||all.filter(x=>x.sec===d.sec);$('#fpos').textContent=`${inSec.indexOf(d)+1} / ${inSec.length}`;
@@ -400,6 +439,53 @@ let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on
 function sheet(h){$('#sheetIn').innerHTML=h;$('#sheet').classList.add('open');$('#scrim').classList.add('open')}
 function unsheet(){$('#sheet').classList.remove('open');$('#scrim').classList.remove('open')}
 $('#scrim').onclick=unsheet;
+// ---- allergen filter: the guest marks what they can't eat, dishes that contain it are flagged
+function markAlg(){
+  document.querySelectorAll('[data-alg]').forEach(p=>{const d=byId[p.dataset.alg],cl=clash(d),card=p.closest('.card');
+    card.classList.toggle('clash',cl.length>0);
+    p.innerHTML=(cl.length?'⚠ ':'')+algHTML(d)});
+  $('#algn').textContent=avoid.length?avoid.length:'';$('#algbtn').classList.toggle('on',avoid.length>0);
+}
+function algSheet(){
+  const ok=all.filter(d=>!clash(d).length).length;
+  sheet(`<div class="grab"></div><h2>Alérgenos</h2>
+  <p class="fine" style="margin:0 0 14px">Marca lo que no puedes tomar y te señalamos los platos que lo contienen.</p>
+  <div class="algs">${(window.ALG||[]).map(([k,n])=>`<button type="button" class="ach${avoid.includes(k)?' on':''}" data-av="${k}" aria-pressed="${avoid.includes(k)}">${esc(n)}</button>`).join('')}</div>
+  <p class="algok">${avoid.length?`${ok} de ${all.length} platos no llevan lo que has marcado.`:'Sin filtro: se muestran todos los platos.'}</p>
+  <div class="algact"><button type="button" class="aghost" id="algclr">Quitar filtro</button><button type="button" class="ago" id="algok">Ver la carta</button></div>
+  <p class="fine">Información según el Reglamento (UE) 1169/2011. Las recetas pueden tener trazas: si tienes una alergia grave, avisa al personal antes de pedir.</p>`);
+}
+$('#algbtn').onclick=algSheet;
+$('#sheet').addEventListener('click',e=>{
+  const b=e.target.closest('[data-av]');
+  if(b){const k=b.dataset.av;avoid=avoid.includes(k)?avoid.filter(x=>x!==k):[...avoid,k];try{localStorage.setItem('ig-avoid',JSON.stringify(avoid))}catch(_){};markAlg();algSheet();return}
+  if(e.target.id==='algclr'){avoid=[];try{localStorage.removeItem('ig-avoid')}catch(_){};markAlg();algSheet();return}
+  if(e.target.id==='algok')unsheet();
+});
+// ---- legal texts: allergens, legal notice and privacy policy
+const L=window.LEGAL||{};
+const LEGALTXT={
+ alergenos:()=>`<h2>Alérgenos</h2><p>Cada plato indica cuáles de los 14 alérgenos de declaración obligatoria contiene, según el Reglamento (UE) 1169/2011.</p>
+  <table class="atab">${all.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(algText(d))}</td></tr>`).join('')}</table>
+  <p>En la cocina se trabaja con todos estos alérgenos, por lo que puede haber trazas. Si tienes una alergia o intolerancia grave, avisa al personal antes de pedir.</p>`,
+ aviso:()=>`<h2>Aviso legal</h2>
+  <p>En cumplimiento del artículo 10 de la Ley 34/2002, de servicios de la sociedad de la información y de comercio electrónico (LSSI-CE), se informa de que esta carta digital pertenece a:</p>
+  <ul><li><b>Titular:</b> ${esc(L.titular)}</li><li><b>NIF:</b> ${esc(L.nif)}</li><li><b>Domicilio:</b> ${esc(L.domicilio)}</li><li><b>Email:</b> ${esc(L.email)}</li><li><b>Teléfono:</b> ${esc(L.telefono)}</li><li><b>Registro:</b> ${esc(L.registro)}</li></ul>
+  <p><b>Uso.</b> La carta informa de los platos y precios de ${esc(L.nombre)} y permite reservar mesa y enviar pedidos desde la mesa. Los precios incluyen IVA. Las fotos y vídeos son orientativos.</p>
+  <p><b>Propiedad intelectual.</b> El diseño, los textos y la banda sonora pertenecen a sus autores. Los vídeos proceden de bancos de imágenes con licencia de uso. No se permite copiarlos ni reutilizarlos sin autorización.</p>
+  <p><b>Responsabilidad.</b> ${esc(L.nombre)} procura que la información esté al día, pero la carta puede cambiar según el mercado y la temporada.</p>`,
+ privacidad:()=>`<h2>Privacidad</h2>
+  <p><b>Responsable.</b> ${esc(L.titular)} (${esc(L.nif)}), ${esc(L.domicilio)}. Contacto: ${esc(L.email)}.</p>
+  <p><b>Qué datos tratamos.</b> Al reservar: nombre, teléfono, fecha, hora, número de personas y comentarios. Al pedir desde la mesa: número de mesa, platos y notas para cocina. No pedimos más datos de los necesarios.</p>
+  <p><b>Para qué.</b> Gestionar tu reserva o tu pedido y contactarte por teléfono o WhatsApp para confirmarla. No enviamos publicidad.</p>
+  <p><b>Base legal.</b> La gestión de la reserva o el pedido que tú solicitas (artículo 6.1.b del Reglamento General de Protección de Datos).</p>
+  <p><b>Cuánto tiempo.</b> Las reservas se conservan hasta ${esc(L.conservacion)}. Los pedidos, hasta el cierre del servicio del día.</p>
+  <p><b>Con quién se comparten.</b> Con nadie, salvo obligación legal. Si te confirmamos por WhatsApp, ese mensaje se rige también por las condiciones de WhatsApp.</p>
+  <p><b>Tus derechos.</b> Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a ${esc(L.email)}. Si crees que no se han respetado, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
+  <p><b>En tu dispositivo.</b> La carta no usa cookies de publicidad ni de análisis. Guarda en tu navegador, solo para que funcione, tu mesa, tu pedido en curso y los alérgenos que has marcado. Las tipografías se cargan desde Google Fonts, que recibe la dirección IP de tu dispositivo.</p>`
+};
+document.addEventListener('click',e=>{const b=e.target.closest('[data-legal]');if(!b)return;sheet(`<div class="grab"></div><div class="legaltxt">${LEGALTXT[b.dataset.legal]()}</div>`)});
+markAlg();
 function bag(){const ks=Object.keys(cart);sheet(`<h2>Tu pedido</h2>${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(byId[i].name)}</div><div class="q"><button data-q="${i}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${i}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(byId[i].price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada.</p>'}
 <div class="tot"><span>Total</span><span>${eur(total())}</span></div><button class="cta" id="send" ${ks.length?'':'disabled'}>Enviar a cocina · Mesa 12</button><p style="color:var(--mut);font-size:12px">Prototipo: el pedido no se envía a ningún sitio.</p>`)}
 window.IG={byId,cart,all,eur,esc,sheet,unsheet,toast,add,total,count};
