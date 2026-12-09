@@ -199,6 +199,9 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .edf .ach.on::before{content:'✓ '}.edf .alhelp{font-size:12px;color:var(--mut);margin:0 0 8px;font-weight:400}
 .edf .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.edf fieldset{border:0;padding:0;margin:0}.edf legend{font-size:13px;color:var(--mut);font-weight:600;margin-bottom:6px}
 @media (max-width:560px){.edr{grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"i n p" "i s e"}.edr img{grid-area:i;align-self:start}.edr .nmc{grid-area:n}.edr .pr{grid-area:p}.edr .sw{grid-area:s}.edr .pill{grid-area:e;justify-self:end;min-height:36px}.st-nav{flex-wrap:wrap}}
+.lg{max-width:380px;margin:12vh auto 0;display:flex;flex-direction:column;gap:12px}.lg .logo{font:30px/1 Anton,Impact,sans-serif}.lg .logo b{color:var(--fire)}
+.lg h1{font:34px/1 Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;margin:6px 0 0}.lg .sub{color:var(--mut);margin:0 0 6px}.lg .pill{align-self:center}
+.lgerr{color:#ff8a65;font-size:14px;min-height:18px;margin:0}
 .rs{max-width:900px}.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
 .kpi div{background:#17120f;border-radius:14px;padding:14px}.kpi b{display:block;font:34px/1 Anton,Impact,sans-serif;font-weight:400}.kpi span{color:var(--mut);font-size:13px}
 .rs h3{text-transform:capitalize;margin:20px 0 8px;font-size:15px;color:var(--mut)}
@@ -566,6 +569,7 @@ document.getElementById('go').addEventListener('click',lift);
 addEventListener('keydown',e=>{if(!done&&['ArrowDown','ArrowUp',' ','Enter','PageDown'].includes(e.key)){e.preventDefault();lift()}});
 })();
 </script>
+<script src="config.js"></script>
 <script src="ops.js"></script>
 </body>
 </html>

@@ -9,34 +9,66 @@ const SHARE=/^https?:$/.test(location.protocol)&&!/claude/.test(location.hostnam
 
 // ---------- store ----------
 const Store=(()=>{
-  let db=null,mode='local';const LK='igneo:',L={};
+  // three places to keep data, best first: the restaurant's Supabase project (config.js),
+  // the Claude artifact's database, or this device only (demo mode)
+  let db=null,sb=null,mode='local',session=null;const LK='igneo:',L={},authL=[];
   const lget=c=>{try{return JSON.parse(localStorage.getItem(LK+c)||'{}')}catch(e){return {}}};
   const lset=(c,o)=>{try{localStorage.setItem(LK+c,JSON.stringify(o))}catch(e){}};
   const emit=c=>{const rows=Object.entries(lget(c)).map(([id,d])=>({id,...d})).sort((a,b)=>b.creado-a.creado);(L[c]||[]).forEach(f=>f(rows))};
   addEventListener('storage',e=>{if(e.key&&e.key.startsWith(LK))emit(e.key.slice(LK.length))});
-  const ready=(async()=>{try{if(window.claude&&claude.use){const d=await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){db=d;mode='db'}}}catch(e){}return mode})();
-  const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+  const S=window.SUPA||{};
+  const loadLib=()=>window.supabase?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)});
+  const ready=(async()=>{
+    if(S.url&&S.key){try{await loadLib();sb=window.supabase.createClient(S.url,S.key);mode='supa';
+      const r=await sb.auth.getSession();session=r.data.session;
+      sb.auth.onAuthStateChange((ev,s)=>{session=s;authL.forEach(f=>f(s))});return mode}catch(e){mode='local';return mode}}
+    try{if(window.claude&&claude.use){const d=await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){db=d;mode='db'}}}catch(e){}return mode})();
+  const uid=()=>window.crypto&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Date.now().toString(36)+Math.random().toString(36).slice(2,12);
+  const chk=r=>{if(r.error){const e=new Error(r.error.message);e.code=r.error.code==='42501'?'permission_denied':r.error.code;throw e}return r.data};
+  const sbRows=async c=>chk(await sb.from(c).select('id,data').order('creado',{ascending:false}).limit(300)).map(r=>({id:r.id,...r.data}));
   async function add(c,data){await ready;const id=uid();
+    if(mode==='supa'){chk(await sb.from(c).insert({id,data,creado:data.creado||Date.now()}));return id}
     if(mode==='db'){try{await db.collection(c).doc(id).set(data);return id}
       catch(e){if(e&&['invalid_argument','not_granted','capability_disabled','revoked'].includes(e.code))mode='local';else throw e}}
     const o=lget(c);o[id]=data;lset(c,o);emit(c);return id}
   async function update(c,id,patch){await ready;
+    if(mode==='supa'){const cur=chk(await sb.from(c).select('data').eq('id',id).single());chk(await sb.from(c).update({data:{...cur.data,...patch}}).eq('id',id));return}
     if(mode==='db')return db.collection(c).doc(id).update(patch);
     const o=lget(c);if(o[id]){Object.assign(o[id],patch);lset(c,o);emit(c)}}
   async function set(c,id,data){await ready;
+    if(mode==='supa'){chk(await sb.from(c).upsert({id,data}));return}
     if(mode==='db')return db.collection(c).doc(id).set(data);
     const o=lget(c);o[id]=data;lset(c,o);emit(c)}
   async function remove(c,id){await ready;
+    if(mode==='supa'){chk(await sb.from(c).delete().eq('id',id));return}
     if(mode==='db')return db.collection(c).doc(id).delete();
     const o=lget(c);delete o[id];lset(c,o);emit(c)}
+  // Supabase: read everything, then read again whenever the table changes
+  function sbWatch(c,cb,onErr){let t=0,live=true;
+    const pull=()=>sbRows(c).then(r=>{if(live)cb(r)},e=>{if(live&&onErr)onErr(e)});
+    const ch=sb.channel('t-'+c+'-'+uid()).on('postgres_changes',{event:'*',schema:'public',table:c},()=>{clearTimeout(t);t=setTimeout(pull,250)}).subscribe();
+    const poll=setInterval(pull,30000);pull();
+    return ()=>{live=false;clearInterval(poll);sb.removeChannel(ch)}}
   // every document of a collection as a map id -> data (the menu edits)
   async function watchMap(c,cb,onErr){await ready;
+    const toMap=rows=>{const m={};rows.forEach(({id,...d})=>{m[id]=d});cb(m)};
+    if(mode==='supa')return sbWatch(c,toMap,onErr);
     if(mode==='db')return db.collection(c).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=d.data()});cb(m)},e=>{onErr&&onErr(e)});
-    const f=rows=>{const m={};rows.forEach(({id,...d})=>{m[id]=d});cb(m)};(L[c]=L[c]||[]).push(f);emit(c);return ()=>{L[c]=(L[c]||[]).filter(x=>x!==f)}}
+    (L[c]=L[c]||[]).push(toMap);emit(c);return ()=>{L[c]=(L[c]||[]).filter(x=>x!==toMap)}}
   async function watch(c,cb,onErr){await ready;
+    if(mode==='supa')return sbWatch(c,cb,onErr);
     if(mode==='db')return db.collection(c).orderBy('creado','desc').limit(300).onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),e=>{onErr&&onErr(e)});
     (L[c]=L[c]||[]).push(cb);emit(c);return ()=>{L[c]=(L[c]||[]).filter(f=>f!==cb)}}
-  return {ready,add,update,set,remove,watch,watchMap,get mode(){return mode}};
+  // a guest follows only their own orders (Supabase never shows them anyone else's)
+  async function mine(ids,cb){await ready;
+    if(mode!=='supa')return watch('pedidos',cb);
+    let live=true;const pull=()=>ids.length&&sb.rpc('mis_pedidos',{ids}).then(r=>{if(live&&!r.error)cb(r.data||[])});
+    pull();const t=setInterval(pull,8000);return ()=>{live=false;clearInterval(t)}}
+  const signIn=async(email,password)=>{await ready;const r=await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;session=r.data.session};
+  const signOut=async()=>{await ready;await sb.auth.signOut();session=null};
+  const onAuth=f=>authL.push(f);
+  const clean=async()=>{if(mode==='supa'&&session)try{await sb.rpc('limpiar')}catch(e){}};
+  return {ready,add,update,set,remove,watch,watchMap,mine,signIn,signOut,onAuth,clean,get mode(){return mode},get session(){return session}};
 })();
 
 // ---------- table from the QR (#mesa-7) ----------
@@ -48,10 +80,12 @@ function readTable(){const m=/^#mesa-(\d{1,3})$/.exec(location.hash);
 
 const ESTADO={nuevo:'Recibido',preparando:'En preparación',listo:'¡Listo! Ya sale',entregado:'Entregado'};
 const code=()=>Array.from({length:3},()=>'ACDEFGHJKMNPQRTUVWXY34679'[Math.floor(Math.random()*25)]).join('');
-const demoNote=()=>Store.mode==='db'?'':'<p class="fine">Modo demostración: se guarda solo en este dispositivo. En el servicio real llega al restaurante al instante.</p>';
+const demoNote=()=>Store.mode!=='local'?'':'<p class="fine">Modo demostración: se guarda solo en este dispositivo. En el servicio real llega al restaurante al instante.</p>';
 let mine=[];try{mine=JSON.parse(sessionStorage.getItem('igneo:mine')||'[]')}catch(e){}
 let orders=[],ordersOn=false;
-function trackOrders(){if(ordersOn)return;ordersOn=true;Store.watch('pedidos',rows=>{orders=rows;if($('#sheet').classList.contains('open')&&$('#myOrders'))paintMine()})}
+let ordersStop=null;
+function trackOrders(again){if(ordersOn&&!again)return;ordersOn=true;const prev=ordersStop;ordersStop=null;Promise.resolve(prev).then(f=>f&&f());
+  ordersStop=Store.mine(mine,rows=>{orders=rows;if($('#sheet').classList.contains('open')&&$('#myOrders'))paintMine()})}
 
 // ---------- customer: the order sheet ----------
 function bag(){
@@ -81,7 +115,7 @@ async function sendOrder(btn){
   try{const id=await Store.add('pedidos',o);mine.push(id);try{sessionStorage.setItem('igneo:mine',JSON.stringify(mine))}catch(e){}
     ks.forEach(k=>delete cart[k]);IG.count&&($('#cnt').textContent='');
     IG.sheet(`<h2>¡Pedido enviado!</h2><p class="ok">Pedido <b>#${esc(o.codigo)}</b> · Mesa ${m}. La cocina ya lo tiene.</p><div id="myOrders"></div><button class="cta ghost" id="okclose">Seguir viendo la carta</button>${demoNote()}`);
-    trackOrders();paintMine();
+    trackOrders(true);paintMine();
   }catch(e){btn.disabled=false;btn.textContent='Enviar a cocina';IG.toast('No se ha podido enviar. Inténtalo otra vez.')}
 }
 
@@ -134,9 +168,9 @@ let view=null,stop=[],tickT=0,alerts=false,seen=null,ac=null;
 const mins=t=>Math.max(0,Math.floor((Date.now()-t)/60000));
 function beep(){if(!alerts)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();[0,.18].forEach((d,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=k?1320:880;g.gain.setValueAtTime(.0001,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.4,ac.currentTime+d+.02);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d+.25);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.3)})}catch(e){}}
 function shell(title,active){
-  const badge=Store.mode==='db'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>';
+  const badge=Store.mode!=='local'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>';
   return `<div class="st-top"><div class="logo">ÍGNEO<b>.</b></div><h1>${title}</h1>${badge}<span class="sp"></span>
-  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#platos" class="${active==='platos'?'on':''}">Platos y precios</a><a href="#carta">Ver carta</a></nav></div>`}
+  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#platos" class="${active==='platos'?'on':''}">Platos y precios</a><a href="#carta">Ver carta</a>${Store.session?'<button class="pill" id="logout">Salir</button>':''}</nav></div>`}
 function kitchen(){
   staff.innerHTML=shell('Cocina','cocina')+`<div class="st-bar"><button class="pill" id="alerts">${alerts?'Avisos activados':'Activar avisos sonoros'}</button><span class="clock" id="clock"></span></div><div class="kds" id="kds"><p class="empty">Cargando pedidos…</p></div>`;
   const T=setTimeout(()=>{const k=$('#kds');if(k&&/Cargando/.test(k.textContent))k.innerHTML='<p class="empty">No se pueden cargar los pedidos todavía.</p>'},10000);
@@ -155,7 +189,7 @@ function paintKds(rows){kdsRows=rows;const k=$('#kds');if(!k)return;
       ${r.notas?`<p class="nt">${esc(r.notas)}</p>`:''}
       <button class="go" data-st="${esc(r.id)}" data-to="${next}">${btn}</button></article>`).join('')||'<p class="none">Nada por aquí</p>'}</section>`};
   k.innerHTML=col('nuevo','Nuevos','Empezar','preparando')+col('preparando','En preparación','Marcar listo','listo')+col('listo','Listos para servir','Entregado','entregado');
-  document.querySelectorAll('.st-top .demo,.st-top .live').forEach(b=>b.outerHTML=Store.mode==='db'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>');
+  document.querySelectorAll('.st-top .demo,.st-top .live').forEach(b=>b.outerHTML=Store.mode!=='local'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>');
 }
 function bookings(){
   staff.innerHTML=shell('Reservas','reservas')+`<div class="rs" id="rs"><p class="empty">Cargando reservas…</p></div>
@@ -279,8 +313,25 @@ function route(){
   if(v===view)return;view=v;stop.forEach(f=>{try{f()}catch(e){}});stop=[];clearInterval(tickT);seen=null;
   const cov=document.getElementById('cover');
   document.body.classList.toggle('staffmode',!!v);staff.hidden=!v;
-  if(v){if(cov)cov.style.display='none';document.body.style.overflow='';Store.ready.then(()=>{if(view!==v)return;v==='cocina'?kitchen():v==='reservas'?bookings():dishes()})}
+  if(v){if(cov)cov.style.display='none';document.body.style.overflow='';Store.ready.then(()=>{if(view!==v)return;open(v)})}
 }
+// with Supabase the staff screens ask for the restaurant's email and password first
+function open(v){
+  if(Store.mode==='supa'&&!Store.session)return login(v);
+  Store.clean();v==='cocina'?kitchen():v==='reservas'?bookings():dishes()}
+function login(v){
+  staff.innerHTML=`<div class="lg"><div class="logo">ÍGNEO<b>.</b></div><h1>Acceso del personal</h1><p class="sub">Cocina, reservas y la carta del restaurante.</p>
+  <form id="lgf" class="fm"><label>Email<input id="lge" type="email" autocomplete="username" required></label>
+  <label>Contraseña<input id="lgp" type="password" autocomplete="current-password" required></label>
+  <button class="cta" type="submit" id="lgb">Entrar</button><p class="lgerr" id="lgerr" role="alert"></p></form>
+  <a class="pill" href="#carta">Volver a la carta</a></div>`;
+  $('#lgf').addEventListener('submit',async e=>{e.preventDefault();const b=$('#lgb');b.disabled=true;b.textContent='Entrando…';$('#lgerr').textContent='';
+    try{await Store.signIn($('#lge').value.trim(),$('#lgp').value);if(view===v)open(v)}
+    catch(err){b.disabled=false;b.textContent='Entrar';$('#lgerr').textContent=/invalid/i.test(err.message||'')?'Email o contraseña incorrectos.':'No se ha podido entrar. Revisa la conexión.'}});
+  setTimeout(()=>{const e=$('#lge');e&&e.focus()},50);
+}
+staff.addEventListener('click',e=>{if(e.target.closest('#logout'))Store.signOut()});
+Store.onAuth(s=>{if(!s&&view){stop.forEach(f=>{try{f()}catch(e){}});stop=[];clearInterval(tickT);login(view)}});
 addEventListener('hashchange',route);route();
 window.Ops={bag,book,Store};
 })();
