@@ -1,0 +1,8 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Carta</title>
+<script>
+/* Short links: …/casa-marjal opens the menu of the restaurant "casa-marjal" */
+(function(){var p=location.pathname.replace(/\/+$/,''),i=p.lastIndexOf('/'),slug=p.slice(i+1).toLowerCase();
+ if(/^[a-z0-9]([a-z0-9-]{0,38}[a-z0-9])?$/.test(slug))location.replace(p.slice(0,i+1)+'?r='+slug+location.hash);
+ else document.write('<p style="font:16px system-ui;padding:30px">Página no encontrada.</p>')})();
+</script></head><body></body></html>

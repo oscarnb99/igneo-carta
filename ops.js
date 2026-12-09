@@ -5,70 +5,52 @@
 const IG=window.IG;if(!IG)return;
 const {esc,eur,byId,cart}=IG;
 const $=s=>document.querySelector(s);
-const SHARE=/^https?:$/.test(location.protocol)&&!/claude/.test(location.hostname)?location.origin+location.pathname:'https://claude.ai/artifact/WJMmcaX4VNXsypj46HRiq8';
+const SHARE=window.QR_BASE||location.href.split('#')[0];
+const RNAME=()=>((window.R.ajustes||{}).marca||{}).nombre||window.R.nombre;
+const LOGO=()=>Brand.logoHTML(window.R.ajustes,window.R.nombre);
 
 // ---------- store ----------
 const Store=(()=>{
-  // three places to keep data, best first: the restaurant's Supabase project (config.js),
-  // the Claude artifact's database, or this device only (demo mode)
-  let db=null,sb=null,mode='local',session=null;const LK='igneo:',L={},authL=[];
+  // the restaurant's orders and bookings live on the platform (Supabase);
+  // without one, they stay on this device (demo mode)
+  const R=window.R,sb=window.SB||null,mode=sb?'supa':'local',authL=[];let session=null,acc=null;
+  const LK='carta:'+R.slug+':',L={};
   const lget=c=>{try{return JSON.parse(localStorage.getItem(LK+c)||'{}')}catch(e){return {}}};
   const lset=(c,o)=>{try{localStorage.setItem(LK+c,JSON.stringify(o))}catch(e){}};
   const emit=c=>{const rows=Object.entries(lget(c)).map(([id,d])=>({id,...d})).sort((a,b)=>b.creado-a.creado);(L[c]||[]).forEach(f=>f(rows))};
   addEventListener('storage',e=>{if(e.key&&e.key.startsWith(LK))emit(e.key.slice(LK.length))});
-  const S=window.SUPA||{};
-  const loadLib=()=>window.supabase?Promise.resolve():new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)});
-  const ready=(async()=>{
-    if(S.url&&S.key){try{await loadLib();sb=window.supabase.createClient(S.url,S.key);mode='supa';
-      const r=await sb.auth.getSession();session=r.data.session;
-      sb.auth.onAuthStateChange((ev,s)=>{session=s;authL.forEach(f=>f(s))});return mode}catch(e){sb=null;mode='local'}}
-    try{if(window.claude&&claude.use){const d=await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){db=d;mode='db'}}}catch(e){}return mode})();
+  const ready=(async()=>{if(sb){const r=await sb.auth.getSession();session=r.data.session;
+      sb.auth.onAuthStateChange((ev,s)=>{session=s;acc=null;authL.forEach(f=>f(s))})}return mode})();
   const uid=()=>window.crypto&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Date.now().toString(36)+Math.random().toString(36).slice(2,12);
   const chk=r=>{if(r.error){const e=new Error(r.error.message);e.code=r.error.code==='42501'?'permission_denied':r.error.code;throw e}return r.data};
-  const sbRows=async c=>chk(await sb.from(c).select('id,data').order('creado',{ascending:false}).limit(300)).map(r=>({id:r.id,...r.data}));
+  const sbRows=async c=>chk(await sb.from(c).select('id,data').eq('restaurante_id',R.id).order('creado',{ascending:false}).limit(300)).map(r=>({id:r.id,...r.data}));
   async function add(c,data){await ready;const id=uid();
-    if(mode==='supa'){chk(await sb.from(c).insert({id,data,creado:data.creado||Date.now()}));return id}
-    if(mode==='db'){try{await db.collection(c).doc(id).set(data);return id}
-      catch(e){if(e&&['invalid_argument','not_granted','capability_disabled','revoked'].includes(e.code))mode='local';else throw e}}
+    if(sb){chk(await sb.from(c).insert({id,restaurante_id:R.id,data,creado:data.creado||Date.now()}));return id}
     const o=lget(c);o[id]=data;lset(c,o);emit(c);return id}
   async function update(c,id,patch){await ready;
-    if(mode==='supa'){const cur=chk(await sb.from(c).select('data').eq('id',id).single());chk(await sb.from(c).update({data:{...cur.data,...patch}}).eq('id',id));return}
-    if(mode==='db')return db.collection(c).doc(id).update(patch);
+    if(sb){const cur=chk(await sb.from(c).select('data').eq('id',id).single());chk(await sb.from(c).update({data:{...cur.data,...patch}}).eq('id',id));return}
     const o=lget(c);if(o[id]){Object.assign(o[id],patch);lset(c,o);emit(c)}}
-  async function set(c,id,data){await ready;
-    if(mode==='supa'){chk(await sb.from(c).upsert({id,data}));return}
-    if(mode==='db')return db.collection(c).doc(id).set(data);
-    const o=lget(c);o[id]=data;lset(c,o);emit(c)}
-  async function remove(c,id){await ready;
-    if(mode==='supa'){chk(await sb.from(c).delete().eq('id',id));return}
-    if(mode==='db')return db.collection(c).doc(id).delete();
-    const o=lget(c);delete o[id];lset(c,o);emit(c)}
-  // Supabase: read everything, then read again whenever the table changes
   function sbWatch(c,cb,onErr){let t=0,live=true;
     const pull=()=>sbRows(c).then(r=>{if(live)cb(r)},e=>{if(live&&onErr)onErr(e)});
-    const ch=sb.channel('t-'+c+'-'+uid()).on('postgres_changes',{event:'*',schema:'public',table:c},()=>{clearTimeout(t);t=setTimeout(pull,250)}).subscribe();
+    const ch=sb.channel('t-'+c+'-'+uid()).on('postgres_changes',{event:'*',schema:'public',table:c,filter:`restaurante_id=eq.${R.id}`},()=>{clearTimeout(t);t=setTimeout(pull,250)}).subscribe();
     const poll=setInterval(pull,30000);pull();
     return ()=>{live=false;clearInterval(poll);sb.removeChannel(ch)}}
-  // every document of a collection as a map id -> data (the menu edits)
-  async function watchMap(c,cb,onErr){await ready;
-    const toMap=rows=>{const m={};rows.forEach(({id,...d})=>{m[id]=d});cb(m)};
-    if(mode==='supa')return sbWatch(c,toMap,onErr);
-    if(mode==='db')return db.collection(c).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=d.data()});cb(m)},e=>{onErr&&onErr(e)});
-    (L[c]=L[c]||[]).push(toMap);emit(c);return ()=>{L[c]=(L[c]||[]).filter(x=>x!==toMap)}}
   async function watch(c,cb,onErr){await ready;
-    if(mode==='supa')return sbWatch(c,cb,onErr);
-    if(mode==='db')return db.collection(c).orderBy('creado','desc').limit(300).onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),e=>{onErr&&onErr(e)});
+    if(sb)return sbWatch(c,cb,onErr);
     (L[c]=L[c]||[]).push(cb);emit(c);return ()=>{L[c]=(L[c]||[]).filter(f=>f!==cb)}}
-  // a guest follows only their own orders (Supabase never shows them anyone else's)
+  // a guest follows only their own orders (the platform never shows them anyone else's)
   async function mine(ids,cb){await ready;
-    if(mode!=='supa')return watch('pedidos',cb);
+    if(!sb)return watch('pedidos',cb);
     let live=true;const pull=()=>ids.length&&sb.rpc('mis_pedidos',{ids}).then(r=>{if(live&&!r.error)cb(r.data||[])});
     pull();const t=setInterval(pull,8000);return ()=>{live=false;clearInterval(t)}}
-  const signIn=async(email,password)=>{await ready;const r=await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;session=r.data.session};
-  const signOut=async()=>{await ready;await sb.auth.signOut();session=null};
+  // may the signed-in person run this restaurant's screens? (you, or its staff)
+  async function access(){await ready;if(!sb)return true;if(!session)return false;
+    if(!acc){const r=await sb.rpc('mi_acceso');acc=r.data||{}}return !!(acc.admin||(acc.restaurantes||[]).includes(R.id))}
+  const signIn=async(email,password)=>{await ready;const r=await sb.auth.signInWithPassword({email,password});if(r.error)throw r.error;session=r.data.session;acc=null};
+  const signOut=async()=>{await ready;await sb.auth.signOut();session=null;acc=null};
   const onAuth=f=>authL.push(f);
-  const clean=async()=>{if(mode==='supa'&&session)try{await sb.rpc('limpiar')}catch(e){}};
-  return {ready,add,update,set,remove,watch,watchMap,mine,signIn,signOut,onAuth,clean,get mode(){return mode},get session(){return session}};
+  const clean=async()=>{if(sb&&session)try{await sb.rpc('limpiar')}catch(e){}};
+  return {ready,add,update,watch,mine,access,signIn,signOut,onAuth,clean,get mode(){return mode},get session(){return session}};
 })();
 
 // ---------- table from the QR (#mesa-7) ----------
@@ -122,13 +104,13 @@ async function sendOrder(btn){
 // ---------- customer: reserve a table ----------
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
-const HORAS=['13:00','13:30','14:00','14:30','15:00','15:30','20:00','20:30','21:00','21:30','22:00','22:30','23:00'];
+const HORAS_=()=>((window.RES||{}).horas||[]).filter(h=>/^\d\d:\d\d$/.test(h)).sort();
 function book(){
   IG.sheet(`<h2>Reservar mesa</h2><p class="sub">Elige día y hora. Te confirmamos por WhatsApp.</p>
   <form class="fm" id="bform" novalidate>
     <div class="two"><label>Día<input type="date" id="bdate" min="${today()}" value="${today()}" required></label>
-    <label>Hora<select id="bhour">${HORAS.map(h=>`<option>${h}</option>`).join('')}</select></label></div>
-    <label>Personas<select id="bpax">${Array.from({length:12},(_,i)=>`<option ${i===1?'selected':''}>${i+1}</option>`).join('')}</select></label>
+    <label>Hora<select id="bhour">${HORAS_().map(h=>`<option>${h}</option>`).join('')}</select></label></div>
+    <label>Personas<select id="bpax">${Array.from({length:Math.max(1,Math.min(50,+(window.RES||{}).max||12))},(_,i)=>`<option ${i===1?'selected':''}>${i+1}</option>`).join('')}</select></label>
     <label>Nombre<input id="bname" autocomplete="name" maxlength="60" required></label>
     <label>Teléfono (WhatsApp)<input id="bphone" type="tel" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="600 000 000" required></label>
     <label><span>Comentario <i class="opt">(opcional)</i></span><textarea id="bnotes" rows="2" maxlength="300" placeholder="Terraza, trona, celebración…"></textarea></label>
@@ -137,7 +119,7 @@ function book(){
     <p><b>Responsable:</b> ${IG.esc((window.LEGAL||{}).titular||'')}. <b>Finalidad:</b> gestionar tu reserva y confirmarla por teléfono o WhatsApp. <b>Base legal:</b> tu solicitud de reserva. <b>Derechos:</b> acceso, rectificación, supresión y demás, escribiendo a ${IG.esc((window.LEGAL||{}).email||'')}. Más información en «Privacidad», al pie de la carta.</p></details>${demoNote()}
   </form>`);
   const hours=()=>{const d=$('#bdate').value,now=new Date(),cut=now.getHours()*60+now.getMinutes()+30;
-    const ok=HORAS.filter(h=>d>today()||(+h.slice(0,2)*60+ +h.slice(3))>cut);const sel=$('#bhour'),prev=sel.value;
+    const ok=HORAS_().filter(h=>d>today()||(+h.slice(0,2)*60+ +h.slice(3))>cut);const sel=$('#bhour'),prev=sel.value;
     sel.innerHTML=ok.length?ok.map(h=>`<option ${h===prev?'selected':''}>${h}</option>`).join(''):'<option value="">Hoy ya no quedan horas</option>'};
   hours();$('#bdate').addEventListener('change',hours);
   $('#bform').addEventListener('submit',async e=>{e.preventDefault();
@@ -169,8 +151,8 @@ const mins=t=>Math.max(0,Math.floor((Date.now()-t)/60000));
 function beep(){if(!alerts)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();[0,.18].forEach((d,k)=>{const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=k?1320:880;g.gain.setValueAtTime(.0001,ac.currentTime+d);g.gain.exponentialRampToValueAtTime(.4,ac.currentTime+d+.02);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d+.25);o.connect(g).connect(ac.destination);o.start(ac.currentTime+d);o.stop(ac.currentTime+d+.3)})}catch(e){}}
 function shell(title,active){
   const badge=Store.mode!=='local'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>';
-  return `<div class="st-top"><div class="logo">ÍGNEO<b>.</b></div><h1>${title}</h1>${badge}<span class="sp"></span>
-  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#platos" class="${active==='platos'?'on':''}">Platos y precios</a><a href="#carta">Ver carta</a>${Store.session?'<button class="pill" id="logout">Salir</button>':''}</nav></div>`}
+  return `<div class="st-top"><div class="logo">${LOGO()}</div><h1>${title}</h1>${badge}<span class="sp"></span>
+  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#carta">Ver carta</a>${Store.session?'<button class="pill" id="logout">Salir</button>':''}</nav></div>`}
 function kitchen(){
   staff.innerHTML=shell('Cocina','cocina')+`<div class="st-bar"><button class="pill" id="alerts">${alerts?'Avisos activados':'Activar avisos sonoros'}</button><span class="clock" id="clock"></span></div><div class="kds" id="kds"><p class="empty">Cargando pedidos…</p></div>`;
   const T=setTimeout(()=>{const k=$('#kds');if(k&&/Cargando/.test(k.textContent))k.innerHTML='<p class="empty">No se pueden cargar los pedidos todavía.</p>'},10000);
@@ -194,14 +176,14 @@ function paintKds(rows){kdsRows=rows;const k=$('#kds');if(!k)return;
 function bookings(){
   staff.innerHTML=shell('Reservas','reservas')+`<div class="rs" id="rs"><p class="empty">Cargando reservas…</p></div>
   <section class="qrs"><h2>QR de las mesas</h2><p class="sub">Cada mesa tiene su QR: el pedido llega a cocina con su número. Haz una captura para imprimirlos.</p>
-  <label class="inl">Número de mesas <input id="nmesas" type="number" min="1" max="60" value="12"></label><div class="qgrid" id="qgrid"></div></section>`;
+  <label class="inl">Número de mesas <input id="nmesas" type="number" min="1" max="60" value="${Math.max(1,Math.min(60,+(window.RES||{}).mesas||12))}"></label><div class="qgrid" id="qgrid"></div></section>`;
   const T=setTimeout(()=>{const r=$('#rs');if(r&&/Cargando/.test(r.textContent))r.innerHTML='<p class="empty">No se pueden cargar las reservas todavía.</p>'},10000);
   Store.watch('reservas',rows=>{clearTimeout(T);paintRes(rows)},()=>{clearTimeout(T);$('#rs').innerHTML='<p class="empty">Las reservas no están disponibles en esta vista.</p>'}).then(u=>u&&stop.push(u));
   qr();$('#nmesas').addEventListener('input',qr);
 }
 function waLink(r,ok){let n=String(r.telefono||'').replace(/\D/g,'');if(n.length===9)n='34'+n;
   const d=new Date(r.fecha+'T12:00').toLocaleDateString('es-ES',{weekday:'long',day:'numeric',month:'long'});
-  const msg=ok?`Hola ${r.nombre}, te confirmamos tu reserva en ÍGNEO para ${r.personas} personas el ${d} a las ${r.hora}. ¡Te esperamos!`:`Hola ${r.nombre}, lo sentimos: no tenemos mesa para ${r.personas} el ${d} a las ${r.hora}. ¿Te viene bien otra hora?`;
+  const msg=ok?`Hola ${r.nombre}, te confirmamos tu reserva en ${RNAME()} para ${r.personas} personas el ${d} a las ${r.hora}. ¡Te esperamos!`:`Hola ${r.nombre}, lo sentimos: no tenemos mesa para ${r.personas} el ${d} a las ${r.hora}. ¿Te viene bien otra hora?`;
   return `https://wa.me/${n}?text=${encodeURIComponent(msg)}`}
 let resRows=[];
 function paintRes(rows){resRows=rows;const box=$('#rs');if(!box)return;const t=today();
@@ -221,85 +203,6 @@ function qr(){const g=$('#qgrid');if(!g)return;const n=Math.max(1,Math.min(60,pa
   if(!qrLib){qrLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
   g.innerHTML='<p class="empty">Generando códigos…</p>';qrLib.then(draw,()=>{g.innerHTML='<p class="empty">No se han podido generar los QR (hace falta conexión).</p>'})}
 
-// ---------- staff: dishes and prices (#platos) ----------
-// Each change is saved as one document per dish in "carta", holding the dish's
-// fields; the menu lays them over data.js. Deleting it restores the original.
-let edits={},q='',secF='';
-const POSF=window.POS||(id=>`spots/${id}.jpg`);
-const isBase=(id,o)=>{const b=IG.BASE[id];return o.name===b.name&&o.desc===b.desc&&o.price===b.price&&o.unit===b.unit&&o.badge===b.badge&&o.alg.join()===b.alg.join()&&!o.agotado&&!o.oculto};
-const fields=d=>({name:d.name,desc:d.desc,price:d.price,unit:d.unit||'',badge:d.badge||'',alg:[...d.alg],agotado:!!d.agotado,oculto:!!d.oculto});
-const saveErr=e=>{const c=e&&e.code;IG.toast(c==='permission_denied'||c==='not_granted'?'Solo el restaurante puede cambiar la carta':'No se ha podido guardar. Inténtalo otra vez.')};
-async function saveDish(id,patch,msg){
-  const o=Object.assign(fields(IG.byId[id]),patch);
-  try{if(isBase(id,o))await Store.remove('carta',id);else await Store.set('carta',id,{...o,actualizado:Date.now()});if(msg)IG.toast(msg);return true}
-  catch(e){saveErr(e);paintDishes();return false}}
-const parsePrice=v=>{let t=String(v).replace(/\s|€/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=/^\d+(\.\d{1,2})?$/.test(t)?parseFloat(t):NaN;return isFinite(n)&&n>=0&&n<10000?Math.round(n*100)/100:null};
-const num=n=>n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
-function dishes(){
-  const M=window.MENU;
-  staff.innerHTML=shell('Platos y precios','platos')+`<div class="ed">
-  <div class="kpi" id="edk"></div>
-  <div class="edbar"><input id="edq" type="search" placeholder="Buscar plato…" autocomplete="off" value="${esc(q)}">
-  <div class="edsec"><button class="${secF?'':'on'}" data-sec="">Todo</button>${M.map(s=>`<button class="${secF===s.id?'on':''}" data-sec="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div></div>
-  <p class="sub edhelp">Cambia el precio y pulsa Intro. «Agotado» lo marca en la carta al momento. En «Editar» cambias nombre, descripción, alérgenos o lo ocultas.</p>
-  <div id="edl"></div></div>`;
-  paintDishes();
-  $('#edq').addEventListener('input',e=>{q=e.target.value;paintDishes()});
-}
-function paintDishes(){const box=$('#edl');if(!box)return;
-  const all=IG.all,n=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
-  const k=$('#edk');if(k)k.innerHTML=`<div><b>${all.filter(d=>!d.oculto).length}</b><span>platos en la carta</span></div><div><b>${all.filter(d=>d.agotado&&!d.oculto).length}</b><span>agotados hoy</span></div><div><b>${Object.keys(edits).length}</b><span>con cambios</span></div>`;
-  const html=window.MENU.filter(s=>!secF||s.id===secF).map(s=>{
-    const list=s.dishes.filter(d=>!q||n(d.name+' '+d.desc).includes(n(q)));if(!list.length)return '';
-    return `<h3>${esc(s.name)}</h3>`+list.map(d=>{const ch=!!edits[d.id];return `<article class="edr${d.oculto?' hid':''}${d.agotado?' sold':''}" data-ed="${esc(d.id)}">
-      <img src="${POSF(d.id)}" alt="" loading="lazy">
-      <div class="nmc"><b>${esc(d.name)}</b><span>${d.oculto?'<i class="tg">Oculto</i>':''}${ch?'<i class="tg ch">Cambiado</i>':''}${esc(d.unit||'')}</span></div>
-      <label class="pr"><input inputmode="decimal" data-price="${esc(d.id)}" value="${num(d.price)}" aria-label="Precio de ${esc(d.name)}"><span>€</span></label>
-      <label class="sw"><input type="checkbox" data-sold="${esc(d.id)}"${d.agotado?' checked':''}><i></i><span>Agotado</span></label>
-      <button class="pill" data-edit="${esc(d.id)}">Editar</button></article>`}).join('')}).join('');
-  box.innerHTML=html||'<p class="empty">Ningún plato coincide con la búsqueda.</p>';
-}
-function editSheet(id){const d=IG.byId[id],b=IG.BASE[id],ch=!!edits[id];
-  IG.sheet(`<h2>Editar plato</h2><form class="edf" id="edf" data-id="${esc(id)}">
-  <label>Nombre<input name="name" maxlength="80" required value="${esc(d.name)}"></label>
-  <label>Descripción<textarea name="desc" maxlength="400" rows="3">${esc(d.desc)}</textarea></label>
-  <div class="two"><label>Precio (€)<input name="price" inputmode="decimal" required value="${num(d.price)}"></label>
-  <label>Unidades o ración<input name="unit" maxlength="40" placeholder="p. ej. 6 uds" value="${esc(d.unit||'')}"></label></div>
-  <label>Etiqueta<input name="badge" maxlength="30" placeholder="p. ej. Nuevo, De la casa" value="${esc(d.badge||'')}"></label>
-  <fieldset><legend>Alérgenos</legend><p class="alhelp">Marca los que lleva el plato.</p><div class="algs">${(window.ALG||[]).map(([k,nm])=>`<button type="button" class="ach${d.alg.includes(k)?' on':''}" data-al="${k}" aria-pressed="${d.alg.includes(k)}">${esc(nm)}</button>`).join('')}</div></fieldset>
-  <label class="sw"><input type="checkbox" name="agotado"${d.agotado?' checked':''}><i></i><span>Agotado hoy</span></label>
-  <label class="sw"><input type="checkbox" name="oculto"${d.oculto?' checked':''}><i></i><span>Ocultar de la carta</span></label>
-  ${ch?`<p class="fine">Original: ${esc(b.name)} · ${IG.eur(b.price)}</p>`:''}
-  <div class="algact">${ch?'<button type="button" class="aghost" id="edreset">Volver al original</button>':'<button type="button" class="aghost" id="edcancel">Cancelar</button>'}<button type="submit" class="ago">Guardar</button></div></form>`);
-}
-staff.addEventListener('change',e=>{
-  const p=e.target.closest('[data-price]');if(p){const id=p.dataset.price,v=parsePrice(p.value);
-    if(v===null){IG.toast('Escribe un precio válido, por ejemplo 12,50');p.value=num(IG.byId[id].price);return}
-    if(v!==IG.byId[id].price)saveDish(id,{price:v},`${IG.byId[id].name}: ${IG.eur(v)}`);else p.value=num(v);return}
-  const s=e.target.closest('[data-sold]');if(s){const id=s.dataset.sold;saveDish(id,{agotado:s.checked},s.checked?`${IG.byId[id].name}: agotado`:`${IG.byId[id].name}: disponible`)}
-});
-staff.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-price]'))e.target.blur()});
-staff.addEventListener('click',e=>{
-  const sb=e.target.closest('[data-sec]');if(sb){secF=sb.dataset.sec;staff.querySelectorAll('[data-sec]').forEach(x=>x.classList.toggle('on',x===sb));paintDishes();return}
-  const ed=e.target.closest('[data-edit]');if(ed)editSheet(ed.dataset.edit);
-});
-const sheetEl=document.getElementById('sheet');
-sheetEl.addEventListener('click',e=>{
-  const a=e.target.closest('[data-al]');if(a){a.classList.toggle('on');a.setAttribute('aria-pressed',a.classList.contains('on'));return}
-  if(e.target.id==='edcancel'){IG.unsheet();return}
-  if(e.target.id==='edreset'){const id=$('#edf').dataset.id;Store.remove('carta',id).then(()=>{IG.unsheet();IG.toast('Plato restaurado')},saveErr)}
-});
-sheetEl.addEventListener('submit',async e=>{if(e.target.id!=='edf')return;e.preventDefault();
-  const f=e.target,id=f.dataset.id,price=parsePrice(f.price.value),name=f.name.value.trim();
-  if(!name){IG.toast('El plato necesita un nombre');f.name.focus();return}
-  if(price===null){IG.toast('Escribe un precio válido, por ejemplo 12,50');f.price.focus();return}
-  const btn=f.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
-  const ok=await saveDish(id,{name,desc:f.desc.value.trim(),price,unit:f.unit.value.trim(),badge:f.badge.value.trim(),
-    alg:[...f.querySelectorAll('.ach.on')].map(x=>x.dataset.al),agotado:f.agotado.checked,oculto:f.oculto.checked},'Cambios guardados');
-  if(ok)IG.unsheet();else{btn.disabled=false;btn.textContent='Guardar'}
-});
-// everyone's menu follows the saved edits, live
-Store.watchMap('carta',m=>{edits=m;IG.applyEdits(m);paintDishes()}).catch(()=>{});
 
 staff.addEventListener('click',e=>{
   if(e.target.closest('#alerts')){alerts=true;beep();e.target.closest('#alerts').textContent='Avisos activados';return}
@@ -309,18 +212,19 @@ staff.addEventListener('click',e=>{
 
 function route(){
   readTable();
-  const h=location.hash.slice(1);const v=h==='cocina'||h==='reservas'||h==='platos'?h:null;
+  const h=location.hash.slice(1);const v=h==='cocina'||h==='reservas'?h:null;
   if(v===view)return;view=v;stop.forEach(f=>{try{f()}catch(e){}});stop=[];clearInterval(tickT);seen=null;
   const cov=document.getElementById('cover');
   document.body.classList.toggle('staffmode',!!v);staff.hidden=!v;
   if(v){if(cov)cov.style.display='none';document.body.style.overflow='';Store.ready.then(()=>{if(view!==v)return;open(v)})}
 }
 // with Supabase the staff screens ask for the restaurant's email and password first
-function open(v){
+async function open(v){
   if(Store.mode==='supa'&&!Store.session)return login(v);
-  Store.clean();v==='cocina'?kitchen():v==='reservas'?bookings():dishes()}
+  if(!(await Store.access())){if(view!==v)return;staff.innerHTML=`<div class="lg"><div class="logo">${LOGO()}</div><h1>Sin acceso</h1><p class="sub">Tu usuario no tiene acceso a ${Brand.esc(RNAME())}. Si crees que es un error, avisa al administrador.</p><button class="pill" id="logout">Salir y entrar con otro usuario</button><a class="pill" href="#carta">Volver a la carta</a></div>`;return}
+  if(view!==v)return;Store.clean();v==='cocina'?kitchen():bookings()}
 function login(v){
-  staff.innerHTML=`<div class="lg"><div class="logo">ÍGNEO<b>.</b></div><h1>Acceso del personal</h1><p class="sub">Cocina, reservas y la carta del restaurante.</p>
+  staff.innerHTML=`<div class="lg"><div class="logo">${LOGO()}</div><h1>Acceso del personal</h1><p class="sub">Cocina y reservas de ${Brand.esc(RNAME())}.</p>
   <form id="lgf" class="fm"><label>Email<input id="lge" type="email" autocomplete="username" required></label>
   <label>Contraseña<input id="lgp" type="password" autocomplete="current-password" required></label>
   <button class="cta" type="submit" id="lgb">Entrar</button><p class="lgerr" id="lgerr" role="alert"></p></form>

@@ -61,14 +61,6 @@ window.DISH_ALG={
  mezcal:[]
 };
 // The restaurant's legal details, shown in the legal notice and the privacy policy.
-// Fill these in for each restaurant: anything left in [brackets] shows as it is.
-window.LEGAL={
- nombre:'ÍGNEO',
- titular:'[Razón social del restaurante]',
- nif:'[NIF / CIF]',
- domicilio:'[Dirección completa]',
- email:'[email de contacto]',
- telefono:'[teléfono]',
- registro:'[Datos del Registro Mercantil, si es una sociedad]',
- conservacion:'30 días después de la fecha de la reserva'
-};
+// dietary labels a dish can carry
+window.DIETAS=[['vegano','Vegano'],['vegetariano','Vegetariano'],['sin-gluten','Sin gluten'],['sin-lactosa','Sin lactosa'],
+ ['picante','Picante'],['muy-picante','Muy picante'],['local','Producto local'],['casero','Casero'],['halal','Halal']];
