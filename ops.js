@@ -21,7 +21,7 @@ const Store=(()=>{
   const ready=(async()=>{
     if(S.url&&S.key){try{await loadLib();sb=window.supabase.createClient(S.url,S.key);mode='supa';
       const r=await sb.auth.getSession();session=r.data.session;
-      sb.auth.onAuthStateChange((ev,s)=>{session=s;authL.forEach(f=>f(s))});return mode}catch(e){mode='local';return mode}}
+      sb.auth.onAuthStateChange((ev,s)=>{session=s;authL.forEach(f=>f(s))});return mode}catch(e){sb=null;mode='local'}}
     try{if(window.claude&&claude.use){const d=await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),9000))]);if(d){db=d;mode='db'}}}catch(e){}return mode})();
   const uid=()=>window.crypto&&crypto.randomUUID?crypto.randomUUID().replace(/-/g,''):Date.now().toString(36)+Math.random().toString(36).slice(2,12);
   const chk=r=>{if(r.error){const e=new Error(r.error.message);e.code=r.error.code==='42501'?'permission_denied':r.error.code;throw e}return r.data};
