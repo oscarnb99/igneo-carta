@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Carta en vídeo</title>
 <link rel="artifact-thumbnail" href="thumb.jpg">
-<meta property="og:image" content="https://oscarnb99.github.io/igneo-carta/thumb.jpg">
-<meta property="og:type" content="website">
 <meta property="og:title" content="ÍGNEO. Vive los platos antes de probarlos">
 <meta property="og:description" content="Experiencia inmersiva: una carta que se mira, se escucha y se siente.">
 
@@ -181,6 +179,26 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .tk ul{margin:0 0 10px;padding:0;list-style:none;font-size:17px;line-height:1.5}.tk li b{color:#ffb497}
 .nt{background:#ffcf7022;color:#ffe2a8;border-radius:8px;padding:8px 10px;margin:0 0 10px;font-size:14px}
 .tk .go{width:100%;height:46px;border-radius:12px;background:var(--ink);color:#000;font:700 15px Inter,sans-serif}.none,.empty{color:var(--mut);font-size:14px}
+.ed{max-width:900px}.ed h3{font:22px/1 Anton,Impact,sans-serif;font-weight:400;text-transform:uppercase;margin:22px 0 8px;color:var(--mut)}
+.edbar{display:flex;flex-direction:column;gap:10px;position:sticky;top:0;z-index:2;background:#0c0a09;padding:8px 0}
+.edbar input{height:46px;border-radius:12px;border:1px solid var(--line);background:#17120f;color:var(--ink);padding:0 14px;font:16px Inter,sans-serif}
+.edsec{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none}.edsec button{flex:none;padding:8px 12px;border-radius:18px;background:#ffffff10;color:var(--ink);font:600 13px Inter,sans-serif}.edsec button.on{background:var(--ink);color:#000}
+.edhelp{color:var(--mut);font-size:13px;margin:4px 0 0}
+.edr{display:grid;grid-template-columns:52px minmax(0,1fr) auto auto auto;align-items:center;gap:10px;padding:10px;border-radius:14px;background:#17120f;margin-bottom:8px}
+.edr img{width:52px;height:52px;border-radius:10px;object-fit:cover}.edr.hid img,.edr.sold img{opacity:.4;filter:grayscale(.8)}
+.edr .nmc{min-width:0}.edr .nmc b{display:block;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.edr.hid .nmc b{color:var(--mut)}
+.edr .nmc span{display:flex;flex-wrap:wrap;gap:4px;align-items:center;color:var(--mut);font-size:12px;margin-top:3px;min-height:16px}
+.tg{font-style:normal;font-weight:700;font-size:11px;padding:2px 6px;border-radius:4px;background:#ffffff14}.tg.ch{background:#ff4d1a2e;color:#ff9b74}
+.edr .pr{display:flex;align-items:center;gap:4px;font-weight:700}.edr .pr input{width:76px;height:42px;border-radius:10px;border:1px solid var(--line);background:#0c0a09;color:var(--ink);text-align:right;padding:0 8px;font:700 16px Inter,sans-serif}
+.edr .pr input:focus{outline:2px solid var(--fire);border-color:transparent}
+.sw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:13px;color:var(--mut)}.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{width:40px;height:24px;border-radius:12px;background:#ffffff24;position:relative;transition:background .2s;flex:none}.sw i:after{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .2s}
+.sw input:checked+i{background:var(--fire)}.sw input:checked+i:after{transform:translateX(16px)}.sw input:focus-visible+i{outline:2px solid var(--ink);outline-offset:2px}
+.edf{display:flex;flex-direction:column;gap:12px}.edf label:not(.sw){display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--mut);font-weight:600}
+.edf input:not([type=checkbox]),.edf textarea{border-radius:12px;border:1px solid var(--line);background:#0c0a09;color:var(--ink);padding:12px;font:16px Inter,sans-serif;resize:vertical}
+.edf .ach.on::before{content:'✓ '}.edf .alhelp{font-size:12px;color:var(--mut);margin:0 0 8px;font-weight:400}
+.edf .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.edf fieldset{border:0;padding:0;margin:0}.edf legend{font-size:13px;color:var(--mut);font-weight:600;margin-bottom:6px}
+@media (max-width:560px){.edr{grid-template-columns:52px minmax(0,1fr) auto;grid-template-areas:"i n p" "i s e"}.edr img{grid-area:i;align-self:start}.edr .nmc{grid-area:n}.edr .pr{grid-area:p}.edr .sw{grid-area:s}.edr .pill{grid-area:e;justify-self:end;min-height:36px}.st-nav{flex-wrap:wrap}}
 .rs{max-width:900px}.kpi{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
 .kpi div{background:#17120f;border-radius:14px;padding:14px}.kpi b{display:block;font:34px/1 Anton,Impact,sans-serif;font-weight:400}.kpi span{color:var(--mut);font-size:13px}
 .rs h3{text-transform:capitalize;margin:20px 0 8px;font-size:15px;color:var(--mut)}
@@ -197,6 +215,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .alg b{color:#ffb08a;font-weight:600}
 .card.clash .vid{opacity:.4}
 .card.clash h3{color:var(--mut)}
+.card.out .vid{opacity:.45;filter:grayscale(.7)}.card.out .price{color:var(--mut);text-decoration:line-through}.vid .badge.sold{background:#2a2420;color:var(--ink)}.plus:disabled{background:#ffffff1a;color:var(--mut)}.fs .add:disabled{opacity:.6}
 .tabs .algbtn{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 14px;height:38px;border-radius:19px;border:1px solid #ffffff30;font:600 13px Inter,sans-serif;color:var(--ink);margin-right:4px;white-space:nowrap}
 .tabs .algbtn{position:sticky;left:0;z-index:2;background:var(--bg);box-shadow:8px 0 10px var(--bg)}
 .tabs .algbtn svg{width:16px;height:16px}
@@ -299,19 +318,34 @@ const algHTML=d=>d.alg.length?d.alg.map(k=>avoid.includes(k)?`<b>${esc(ALN[k])}<
 const byId=Object.fromEntries(all.map(d=>[d.id,d])),cart={};
 const plus='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>';
 
-$('#tabs').innerHTML=`<button class="algbtn" id="algbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>Alérgenos<b id="algn"></b></button>`+M.map(s=>`<a href="#${s.id}" data-tab="${s.id}">${esc(s.name)}</a>`).join('');
-$('#menu').innerHTML=M.map(s=>`<section id="${s.id}"><h2>${esc(s.name)}</h2><p class="lead">${esc(s.lead)}</p><div class="grid">${s.dishes.map(d=>`
-<article class="card"><div class="vid" data-open="${d.id}" role="button" tabindex="0" aria-label="Ver el spot de ${esc(d.name)}">
-<img src="${POS(d.id)}" alt="" loading="lazy"><video muted playsinline loop preload="none" data-src="${d.id}"></video>
-${d.badge?`<span class="badge">${esc(d.badge)}</span>`:''}<span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></div>
-<div class="body"><h3>${esc(d.name)}</h3><p>${esc(d.desc)}</p><p class="alg" data-alg="${d.id}">${esc(algText(d))}</p><div class="foot"><div class="price">${eur(d.price)}<small>${esc(d.unit||'')}</small></div><button class="plus" data-add="${d.id}" aria-label="Añadir ${esc(d.name)}">${plus}</button></div></div></article>`).join('')}</div></section>`).join('');
+// ---- the restaurant's edits from the staff panel (#platos) go over the dishes in data.js
+const BASE=Object.fromEntries(all.map(d=>[d.id,{name:d.name,desc:d.desc,price:d.price,unit:d.unit||'',badge:d.badge||'',alg:[...d.alg]}]));
+let EDITS={};
+const vis=s=>s.dishes.filter(d=>!d.oculto);
+function clean(e){const o={};if(!e||typeof e!=='object')return o;
+  ['name','desc','unit','badge'].forEach(k=>{if(typeof e[k]==='string')o[k]=e[k].slice(0,k==='desc'?400:80)});
+  if(o.name==='')delete o.name;
+  const p=+e.price;if(isFinite(p)&&p>=0&&p<10000)o.price=Math.round(p*100)/100;
+  if(Array.isArray(e.alg))o.alg=e.alg.filter(k=>ALN[k]);
+  o.agotado=e.agotado===true;o.oculto=e.oculto===true;return o}
 
 const vio=new IntersectionObserver(es=>{for(const e of es){const v=e.target;if(e.isIntersecting){if(!v.getAttribute('src'))v.src=SRC(v.dataset.src);v.play().catch(()=>{})}else v.pause()}},{rootMargin:'100px 0px',threshold:.25});
-document.querySelectorAll('.vid video').forEach(v=>vio.observe(v));
-
-const tabs=[...document.querySelectorAll('[data-tab]')];
-const sio=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){tabs.forEach(t=>t.classList.toggle('on',t.dataset.tab===e.target.id));const a=tabs.find(t=>t.dataset.tab===e.target.id),bar=$('#tabs');bar.scrollTo({left:a.offsetLeft-(bar.clientWidth-a.offsetWidth)/2,behavior:'smooth'})}},{rootMargin:'-45% 0px -50% 0px'});
-document.querySelectorAll('main section').forEach(s=>sio.observe(s));
+let tabs=[];
+const sio=new IntersectionObserver(es=>{for(const e of es)if(e.isIntersecting){tabs.forEach(t=>t.classList.toggle('on',t.dataset.tab===e.target.id));const a=tabs.find(t=>t.dataset.tab===e.target.id),bar=$('#tabs');if(a)bar.scrollTo({left:a.offsetLeft-(bar.clientWidth-a.offsetWidth)/2,behavior:'smooth'})}},{rootMargin:'-45% 0px -50% 0px'});
+function paint(){
+  vio.disconnect();sio.disconnect();
+  const secs=M.filter(s=>vis(s).length);
+  $('#tabs').innerHTML=`<button class="algbtn" id="algbtn" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.5"/></svg>Alérgenos<b id="algn"></b></button>`+secs.map(s=>`<a href="#${s.id}" data-tab="${s.id}">${esc(s.name)}</a>`).join('');
+  $('#menu').innerHTML=secs.map(s=>`<section id="${s.id}"><h2>${esc(s.name)}</h2><p class="lead">${esc(s.lead)}</p><div class="grid">${vis(s).map(d=>`
+<article class="card${d.agotado?' out':''}"><div class="vid" data-open="${d.id}" role="button" tabindex="0" aria-label="Ver el spot de ${esc(d.name)}">
+<img src="${POS(d.id)}" alt="" loading="lazy"><video muted playsinline loop preload="none" data-src="${d.id}"></video>
+${d.agotado?'<span class="badge sold">Agotado hoy</span>':d.badge?`<span class="badge">${esc(d.badge)}</span>`:''}<span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></span></div>
+<div class="body"><h3>${esc(d.name)}</h3><p>${esc(d.desc)}</p><p class="alg" data-alg="${d.id}">${esc(algText(d))}</p><div class="foot"><div class="price">${eur(d.price)}<small>${esc(d.unit||'')}</small></div><button class="plus" data-add="${d.id}" aria-label="Añadir ${esc(d.name)}"${d.agotado?' disabled':''}>${plus}</button></div></div></article>`).join('')}</div></section>`).join('');
+  document.querySelectorAll('.vid video').forEach(v=>vio.observe(v));
+  tabs=[...document.querySelectorAll('[data-tab]')];
+  document.querySelectorAll('main section').forEach(s=>sio.observe(s));
+}
+paint();
 
 const fs=$('#fs'),fin=$('#fsin');let fv=$('#fv'),cur=null,st={},musicOn=true,raf=0,closing=0;
 // One orchestral soundtrack for the whole menu: it plays while a spot is open,
@@ -336,7 +370,7 @@ function prep(id){if(pre[id])return pre[id];new Image().src=POS(id);
 function drop(v){v.pause();v.removeAttribute('src');v.load();v.remove()}
 function prepNear(){const keep=[];if(cur){const i=ORDER.indexOf(cur.id);[1,-1].forEach(k=>{const id=ORDER[(i+k+ORDER.length)%ORDER.length];keep.push(id);prep(id)})}
  Object.keys(pre).forEach(k=>{if(!keep.includes(k)){drop(pre[k]);delete pre[k]}})}
-const ORDER=all.map(d=>d.id);
+let ORDER=all.filter(d=>!d.oculto).map(d=>d.id);
 function setDish(id,swapped){
   const d=byId[id];cur=d;st={cue:-1,hero:false,last:0,ready:false};
   // wipe everything the previous dish left on screen
@@ -346,8 +380,9 @@ function setDish(id,swapped){
   const fa=$('#falg'),cl=clash(d);fa.innerHTML=(cl.length?'⚠ ':'')+algHTML(d);fa.classList.toggle('warn',cl.length>0);
   const nm=$('#fnm');nm.textContent=d.name;nm.classList.remove('pop');void nm.offsetWidth;nm.classList.add('pop');
   $('#fsec').textContent=d.sec.name;$('#fdesc').textContent=d.desc;
-  const inSec=d.sec.dishes||all.filter(x=>x.sec===d.sec);$('#fpos').textContent=`${inSec.indexOf(d)+1} / ${inSec.length}`;
+  const inSec=vis(d.sec);$('#fpos').textContent=`${inSec.indexOf(d)+1} / ${inSec.length}`;
   $('#fprice').innerHTML=`${eur(d.price)}<small>${esc(d.unit||'')}</small>`;
+  const fb=$('#fadd');fb.disabled=!!d.agotado;fb.lastChild.textContent=d.agotado?'Agotado hoy':'Añadir';
   $('#fttl').innerHTML=d.name.split(' ').map((w,k)=>`<span style="animation-delay:${k*90}ms">${esc(w)}</span>`).join(' ');
   fv.play().catch(()=>{});
 }
@@ -430,7 +465,7 @@ fs.addEventListener('pointerup',e=>{if(mx){const dx=e.clientX-mx[0],dy=e.clientY
 $('#fprev').onclick=()=>goTo(-1);$('#fnext').onclick=()=>goTo(1);
 $('#fx').onclick=()=>closeSpot(0,40);
 $('#fsnd').onclick=()=>{musicOn=!musicOn;$('#fsw').setAttribute('d',musicOn?'M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12':'M17 9l4 6M21 9l-4 6');$('#fsnd').setAttribute('aria-label',musicOn?'Silenciar música':'Activar música');if(musicOn&&cur)songOn();else songOff()};
-$('#fadd').onclick=()=>{if(cur){add(cur.id);toast(`${cur.name} añadida`)}};
+$('#fadd').onclick=()=>{if(cur&&!cur.agotado){add(cur.id);toast(`${cur.name} añadida`)}};
 
 const count=()=>Object.values(cart).reduce((a,b)=>a+b,0);
 const total=()=>Object.entries(cart).reduce((a,[i,q])=>a+byId[i].price*q,0);
@@ -455,7 +490,7 @@ function algSheet(){
   <div class="algact"><button type="button" class="aghost" id="algclr">Quitar filtro</button><button type="button" class="ago" id="algok">Ver la carta</button></div>
   <p class="fine">Información según el Reglamento (UE) 1169/2011. Las recetas pueden tener trazas: si tienes una alergia grave, avisa al personal antes de pedir.</p>`);
 }
-$('#algbtn').onclick=algSheet;
+document.addEventListener('click',e=>{if(e.target.closest('#algbtn'))algSheet()});
 $('#sheet').addEventListener('click',e=>{
   const b=e.target.closest('[data-av]');
   if(b){const k=b.dataset.av;avoid=avoid.includes(k)?avoid.filter(x=>x!==k):[...avoid,k];try{localStorage.setItem('ig-avoid',JSON.stringify(avoid))}catch(_){};markAlg();algSheet();return}
@@ -488,12 +523,20 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-legal]');i
 markAlg();
 function bag(){const ks=Object.keys(cart);sheet(`<h2>Tu pedido</h2>${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(byId[i].name)}</div><div class="q"><button data-q="${i}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${i}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(byId[i].price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada.</p>'}
 <div class="tot"><span>Total</span><span>${eur(total())}</span></div><button class="cta" id="send" ${ks.length?'':'disabled'}>Enviar a cocina · Mesa 12</button><p style="color:var(--mut);font-size:12px">Prototipo: el pedido no se envía a ningún sitio.</p>`)}
-window.IG={byId,cart,all,eur,esc,sheet,unsheet,toast,add,total,count};
+// apply the staff panel's edits: a map of dish id -> changed fields (missing id = as in data.js)
+function applyEdits(map){EDITS=map&&typeof map==='object'?map:{};
+  all.forEach(d=>Object.assign(d,BASE[d.id],{agotado:false,oculto:false},clean(EDITS[d.id]),{alg:[...(clean(EDITS[d.id]).alg||BASE[d.id].alg)]}));
+  ORDER=all.filter(d=>!d.oculto).map(d=>d.id);
+  Object.keys(cart).forEach(k=>{if(byId[k].oculto)delete cart[k]});$('#cnt').textContent=count()||'';
+  const y=scrollY;paint();markAlg();scrollTo(0,y);
+  if(cur){const fp=$('#fprice');if(fp)fp.innerHTML=`${eur(cur.price)}<small>${esc(cur.unit||'')}</small>`}
+}
+window.IG={byId,cart,all,eur,esc,sheet,unsheet,toast,add,total,count,BASE,applyEdits,clean,ALN,get edits(){return EDITS}};
 $('#bag').onclick=()=>window.Ops?Ops.bag():bag();
 
 document.addEventListener('click',e=>{
   const o=e.target.closest('[data-open]');if(o){Music.unlock();openSpot(o.dataset.open);return}
-  const a=e.target.closest('[data-add]');if(a){add(a.dataset.add);toast(`${byId[a.dataset.add].name} añadida`);return}
+  const a=e.target.closest('[data-add]');if(a){if(byId[a.dataset.add].agotado)return;add(a.dataset.add);toast(`${byId[a.dataset.add].name} añadida`);return}
   const q=e.target.closest('[data-q]');if(q){add(q.dataset.q,+q.dataset.n);window.Ops?Ops.bag():bag();return}
 });
 document.addEventListener('keydown',e=>{

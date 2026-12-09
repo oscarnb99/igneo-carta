@@ -5,7 +5,6 @@
 const IG=window.IG;if(!IG)return;
 const {esc,eur,byId,cart}=IG;
 const $=s=>document.querySelector(s);
-// table QR codes point at wherever the menu is served: its own web address, or the Claude link
 const SHARE=/^https?:$/.test(location.protocol)&&!/claude/.test(location.hostname)?location.origin+location.pathname:'https://claude.ai/artifact/WJMmcaX4VNXsypj46HRiq8';
 
 // ---------- store ----------
@@ -24,10 +23,20 @@ const Store=(()=>{
   async function update(c,id,patch){await ready;
     if(mode==='db')return db.collection(c).doc(id).update(patch);
     const o=lget(c);if(o[id]){Object.assign(o[id],patch);lset(c,o);emit(c)}}
+  async function set(c,id,data){await ready;
+    if(mode==='db')return db.collection(c).doc(id).set(data);
+    const o=lget(c);o[id]=data;lset(c,o);emit(c)}
+  async function remove(c,id){await ready;
+    if(mode==='db')return db.collection(c).doc(id).delete();
+    const o=lget(c);delete o[id];lset(c,o);emit(c)}
+  // every document of a collection as a map id -> data (the menu edits)
+  async function watchMap(c,cb,onErr){await ready;
+    if(mode==='db')return db.collection(c).onSnapshot(s=>{const m={};s.docs.forEach(d=>{m[d.id]=d.data()});cb(m)},e=>{onErr&&onErr(e)});
+    const f=rows=>{const m={};rows.forEach(({id,...d})=>{m[id]=d});cb(m)};(L[c]=L[c]||[]).push(f);emit(c);return ()=>{L[c]=(L[c]||[]).filter(x=>x!==f)}}
   async function watch(c,cb,onErr){await ready;
     if(mode==='db')return db.collection(c).orderBy('creado','desc').limit(300).onSnapshot(s=>cb(s.docs.map(d=>({id:d.id,...d.data()}))),e=>{onErr&&onErr(e)});
     (L[c]=L[c]||[]).push(cb);emit(c);return ()=>{L[c]=(L[c]||[]).filter(f=>f!==cb)}}
-  return {ready,add,update,watch,get mode(){return mode}};
+  return {ready,add,update,set,remove,watch,watchMap,get mode(){return mode}};
 })();
 
 // ---------- table from the QR (#mesa-7) ----------
@@ -127,7 +136,7 @@ function beep(){if(!alerts)return;try{ac=ac||new (window.AudioContext||window.we
 function shell(title,active){
   const badge=Store.mode==='db'?'<span class="live">● En directo</span>':'<span class="demo">Demo: solo este dispositivo</span>';
   return `<div class="st-top"><div class="logo">ÍGNEO<b>.</b></div><h1>${title}</h1>${badge}<span class="sp"></span>
-  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#carta">Ver carta</a></nav></div>`}
+  <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#reservas" class="${active==='reservas'?'on':''}">Reservas</a><a href="#platos" class="${active==='platos'?'on':''}">Platos y precios</a><a href="#carta">Ver carta</a></nav></div>`}
 function kitchen(){
   staff.innerHTML=shell('Cocina','cocina')+`<div class="st-bar"><button class="pill" id="alerts">${alerts?'Avisos activados':'Activar avisos sonoros'}</button><span class="clock" id="clock"></span></div><div class="kds" id="kds"><p class="empty">Cargando pedidos…</p></div>`;
   const T=setTimeout(()=>{const k=$('#kds');if(k&&/Cargando/.test(k.textContent))k.innerHTML='<p class="empty">No se pueden cargar los pedidos todavía.</p>'},10000);
@@ -178,6 +187,86 @@ function qr(){const g=$('#qgrid');if(!g)return;const n=Math.max(1,Math.min(60,pa
   if(!qrLib){qrLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
   g.innerHTML='<p class="empty">Generando códigos…</p>';qrLib.then(draw,()=>{g.innerHTML='<p class="empty">No se han podido generar los QR (hace falta conexión).</p>'})}
 
+// ---------- staff: dishes and prices (#platos) ----------
+// Each change is saved as one document per dish in "carta", holding the dish's
+// fields; the menu lays them over data.js. Deleting it restores the original.
+let edits={},q='',secF='';
+const POSF=window.POS||(id=>`spots/${id}.jpg`);
+const isBase=(id,o)=>{const b=IG.BASE[id];return o.name===b.name&&o.desc===b.desc&&o.price===b.price&&o.unit===b.unit&&o.badge===b.badge&&o.alg.join()===b.alg.join()&&!o.agotado&&!o.oculto};
+const fields=d=>({name:d.name,desc:d.desc,price:d.price,unit:d.unit||'',badge:d.badge||'',alg:[...d.alg],agotado:!!d.agotado,oculto:!!d.oculto});
+const saveErr=e=>{const c=e&&e.code;IG.toast(c==='permission_denied'||c==='not_granted'?'Solo el restaurante puede cambiar la carta':'No se ha podido guardar. Inténtalo otra vez.')};
+async function saveDish(id,patch,msg){
+  const o=Object.assign(fields(IG.byId[id]),patch);
+  try{if(isBase(id,o))await Store.remove('carta',id);else await Store.set('carta',id,{...o,actualizado:Date.now()});if(msg)IG.toast(msg);return true}
+  catch(e){saveErr(e);paintDishes();return false}}
+const parsePrice=v=>{let t=String(v).replace(/\s|€/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');const n=/^\d+(\.\d{1,2})?$/.test(t)?parseFloat(t):NaN;return isFinite(n)&&n>=0&&n<10000?Math.round(n*100)/100:null};
+const num=n=>n.toLocaleString('es-ES',{minimumFractionDigits:2,maximumFractionDigits:2});
+function dishes(){
+  const M=window.MENU;
+  staff.innerHTML=shell('Platos y precios','platos')+`<div class="ed">
+  <div class="kpi" id="edk"></div>
+  <div class="edbar"><input id="edq" type="search" placeholder="Buscar plato…" autocomplete="off" value="${esc(q)}">
+  <div class="edsec"><button class="${secF?'':'on'}" data-sec="">Todo</button>${M.map(s=>`<button class="${secF===s.id?'on':''}" data-sec="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div></div>
+  <p class="sub edhelp">Cambia el precio y pulsa Intro. «Agotado» lo marca en la carta al momento. En «Editar» cambias nombre, descripción, alérgenos o lo ocultas.</p>
+  <div id="edl"></div></div>`;
+  paintDishes();
+  $('#edq').addEventListener('input',e=>{q=e.target.value;paintDishes()});
+}
+function paintDishes(){const box=$('#edl');if(!box)return;
+  const all=IG.all,n=s=>s.normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+  const k=$('#edk');if(k)k.innerHTML=`<div><b>${all.filter(d=>!d.oculto).length}</b><span>platos en la carta</span></div><div><b>${all.filter(d=>d.agotado&&!d.oculto).length}</b><span>agotados hoy</span></div><div><b>${Object.keys(edits).length}</b><span>con cambios</span></div>`;
+  const html=window.MENU.filter(s=>!secF||s.id===secF).map(s=>{
+    const list=s.dishes.filter(d=>!q||n(d.name+' '+d.desc).includes(n(q)));if(!list.length)return '';
+    return `<h3>${esc(s.name)}</h3>`+list.map(d=>{const ch=!!edits[d.id];return `<article class="edr${d.oculto?' hid':''}${d.agotado?' sold':''}" data-ed="${esc(d.id)}">
+      <img src="${POSF(d.id)}" alt="" loading="lazy">
+      <div class="nmc"><b>${esc(d.name)}</b><span>${d.oculto?'<i class="tg">Oculto</i>':''}${ch?'<i class="tg ch">Cambiado</i>':''}${esc(d.unit||'')}</span></div>
+      <label class="pr"><input inputmode="decimal" data-price="${esc(d.id)}" value="${num(d.price)}" aria-label="Precio de ${esc(d.name)}"><span>€</span></label>
+      <label class="sw"><input type="checkbox" data-sold="${esc(d.id)}"${d.agotado?' checked':''}><i></i><span>Agotado</span></label>
+      <button class="pill" data-edit="${esc(d.id)}">Editar</button></article>`}).join('')}).join('');
+  box.innerHTML=html||'<p class="empty">Ningún plato coincide con la búsqueda.</p>';
+}
+function editSheet(id){const d=IG.byId[id],b=IG.BASE[id],ch=!!edits[id];
+  IG.sheet(`<h2>Editar plato</h2><form class="edf" id="edf" data-id="${esc(id)}">
+  <label>Nombre<input name="name" maxlength="80" required value="${esc(d.name)}"></label>
+  <label>Descripción<textarea name="desc" maxlength="400" rows="3">${esc(d.desc)}</textarea></label>
+  <div class="two"><label>Precio (€)<input name="price" inputmode="decimal" required value="${num(d.price)}"></label>
+  <label>Unidades o ración<input name="unit" maxlength="40" placeholder="p. ej. 6 uds" value="${esc(d.unit||'')}"></label></div>
+  <label>Etiqueta<input name="badge" maxlength="30" placeholder="p. ej. Nuevo, De la casa" value="${esc(d.badge||'')}"></label>
+  <fieldset><legend>Alérgenos</legend><p class="alhelp">Marca los que lleva el plato.</p><div class="algs">${(window.ALG||[]).map(([k,nm])=>`<button type="button" class="ach${d.alg.includes(k)?' on':''}" data-al="${k}" aria-pressed="${d.alg.includes(k)}">${esc(nm)}</button>`).join('')}</div></fieldset>
+  <label class="sw"><input type="checkbox" name="agotado"${d.agotado?' checked':''}><i></i><span>Agotado hoy</span></label>
+  <label class="sw"><input type="checkbox" name="oculto"${d.oculto?' checked':''}><i></i><span>Ocultar de la carta</span></label>
+  ${ch?`<p class="fine">Original: ${esc(b.name)} · ${IG.eur(b.price)}</p>`:''}
+  <div class="algact">${ch?'<button type="button" class="aghost" id="edreset">Volver al original</button>':'<button type="button" class="aghost" id="edcancel">Cancelar</button>'}<button type="submit" class="ago">Guardar</button></div></form>`);
+}
+staff.addEventListener('change',e=>{
+  const p=e.target.closest('[data-price]');if(p){const id=p.dataset.price,v=parsePrice(p.value);
+    if(v===null){IG.toast('Escribe un precio válido, por ejemplo 12,50');p.value=num(IG.byId[id].price);return}
+    if(v!==IG.byId[id].price)saveDish(id,{price:v},`${IG.byId[id].name}: ${IG.eur(v)}`);else p.value=num(v);return}
+  const s=e.target.closest('[data-sold]');if(s){const id=s.dataset.sold;saveDish(id,{agotado:s.checked},s.checked?`${IG.byId[id].name}: agotado`:`${IG.byId[id].name}: disponible`)}
+});
+staff.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('[data-price]'))e.target.blur()});
+staff.addEventListener('click',e=>{
+  const sb=e.target.closest('[data-sec]');if(sb){secF=sb.dataset.sec;staff.querySelectorAll('[data-sec]').forEach(x=>x.classList.toggle('on',x===sb));paintDishes();return}
+  const ed=e.target.closest('[data-edit]');if(ed)editSheet(ed.dataset.edit);
+});
+const sheetEl=document.getElementById('sheet');
+sheetEl.addEventListener('click',e=>{
+  const a=e.target.closest('[data-al]');if(a){a.classList.toggle('on');a.setAttribute('aria-pressed',a.classList.contains('on'));return}
+  if(e.target.id==='edcancel'){IG.unsheet();return}
+  if(e.target.id==='edreset'){const id=$('#edf').dataset.id;Store.remove('carta',id).then(()=>{IG.unsheet();IG.toast('Plato restaurado')},saveErr)}
+});
+sheetEl.addEventListener('submit',async e=>{if(e.target.id!=='edf')return;e.preventDefault();
+  const f=e.target,id=f.dataset.id,price=parsePrice(f.price.value),name=f.name.value.trim();
+  if(!name){IG.toast('El plato necesita un nombre');f.name.focus();return}
+  if(price===null){IG.toast('Escribe un precio válido, por ejemplo 12,50');f.price.focus();return}
+  const btn=f.querySelector('[type=submit]');btn.disabled=true;btn.textContent='Guardando…';
+  const ok=await saveDish(id,{name,desc:f.desc.value.trim(),price,unit:f.unit.value.trim(),badge:f.badge.value.trim(),
+    alg:[...f.querySelectorAll('.ach.on')].map(x=>x.dataset.al),agotado:f.agotado.checked,oculto:f.oculto.checked},'Cambios guardados');
+  if(ok)IG.unsheet();else{btn.disabled=false;btn.textContent='Guardar'}
+});
+// everyone's menu follows the saved edits, live
+Store.watchMap('carta',m=>{edits=m;IG.applyEdits(m);paintDishes()}).catch(()=>{});
+
 staff.addEventListener('click',e=>{
   if(e.target.closest('#alerts')){alerts=true;beep();e.target.closest('#alerts').textContent='Avisos activados';return}
   const s=e.target.closest('[data-st]');if(s){s.disabled=true;const p={estado:s.dataset.to};p[s.dataset.to]=Date.now();Store.update('pedidos',s.dataset.st,p).catch(()=>{s.disabled=false;IG.toast('No se ha podido guardar')});return}
@@ -186,11 +275,11 @@ staff.addEventListener('click',e=>{
 
 function route(){
   readTable();
-  const h=location.hash.slice(1);const v=h==='cocina'||h==='reservas'?h:null;
+  const h=location.hash.slice(1);const v=h==='cocina'||h==='reservas'||h==='platos'?h:null;
   if(v===view)return;view=v;stop.forEach(f=>{try{f()}catch(e){}});stop=[];clearInterval(tickT);seen=null;
   const cov=document.getElementById('cover');
   document.body.classList.toggle('staffmode',!!v);staff.hidden=!v;
-  if(v){if(cov)cov.style.display='none';document.body.style.overflow='';Store.ready.then(()=>{if(view!==v)return;v==='cocina'?kitchen():bookings()})}
+  if(v){if(cov)cov.style.display='none';document.body.style.overflow='';Store.ready.then(()=>{if(view!==v)return;v==='cocina'?kitchen():v==='reservas'?bookings():dishes()})}
 }
 addEventListener('hashchange',route);route();
 window.Ops={bag,book,Store};
