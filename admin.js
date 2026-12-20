@@ -109,7 +109,7 @@ async function createRest(nombre,slug,estado,fromId,preset){
   return id}
 
 // ---------- one restaurant ----------
-const TABS=[['carta','Carta'],['diseno','Diseño'],['portada','Portada'],['info','Información'],['funciones','Funciones y reservas'],['legal','Datos legales'],['cuenta','Cuenta']];
+const TABS=[['carta','Carta'],['diseno','Diseño'],['portada','Portada'],['info','Información'],['funciones','Funciones y mesas'],['legal','Datos legales'],['cuenta','Cuenta']];
 let dirty=false;
 async function load(id){
   const [r,s,p]=await Promise.all([sb.from('restaurantes').select('*').eq('id',id).single(),
@@ -299,8 +299,7 @@ function tabPortada(t){const P=E.draft.portada;const vids=E.dishes.filter(d=>d.v
    ${F('portada.activa','Mostrar la pantalla de bienvenida',{type:'sw'})}
    ${F('portada.etiqueta','Texto pequeño de arriba',{max:40,ph:'Experiencia inmersiva'})}
    ${F('portada.titulo','Título',{type:'area',rows:4,max:120,help:'Una línea por renglón. Escribe una línea entre asteriscos (*así*) para ponerla en el color principal.'})}
-   ${F('portada.texto','Texto',{type:'area',rows:3,max:300})}
-   ${F('portada.reservar','Botón «Reservar mesa» en la bienvenida',{type:'sw'})}</div>
+   ${F('portada.texto','Texto',{type:'area',rows:3,max:300})}</div>
   <div class="card"><h2>Vídeos de fondo</h2><p class="muted">Elige hasta 6 platos; se reproducen en este orden. Si no eliges ninguno, salen los primeros de la carta.</p>
    <div class="vpick">${vids.map(d=>{const k=P.videos.indexOf(d.id);return `<button class="${k>-1?'on':''}" data-v="${d.id}" data-n="${k+1}">${d.poster?`<img src="${esc(media(d.poster))}" alt="" loading="lazy">`:''}<span>${esc(d.nombre)}</span></button>`}).join('')||'<p class="muted">Aún no hay platos con vídeo.</p>'}</div></div>`;
   t.oninput=null;t.onchange=null;
@@ -319,24 +318,18 @@ function tabInfo(t){t.oninput=t.onchange=t.onclick=null;
    ${F('info.instagram','Instagram',{max:200})}${F('info.facebook','Facebook',{max:200})}${F('info.tiktok','TikTok',{max:200})}${F('info.web','Web',{max:200})}</div></div>
   <div class="card"><h2>Pie de la carta</h2>${F('pie','Texto del pie',{type:'area',rows:2,max:300})}</div>`}
 
-// ---------- tab: features and bookings ----------
+// ---------- tab: features and tables ----------
 function tabFunciones(t){const D=E.draft;t.oninput=t.onchange=null;
   t.innerHTML=`<div class="card"><h2>Qué puede hacer el cliente</h2>
    ${F('funciones.pedidos','Pedir desde la mesa (envía el pedido a la pantalla de cocina)',{type:'sw'})}
-   ${F('funciones.reservas','Reservar mesa',{type:'sw'})}
    ${F('funciones.alergenos','Filtro de alérgenos (los alérgenos de cada plato se muestran siempre)',{type:'sw'})}
    ${F('funciones.musica','Música al ver los vídeos',{type:'sw'})}
    <div class="row"><span class="muted small grow">Música: ${D.musica?'pista propia subida':'banda sonora por defecto'}</span>
     <label class="btn sm">Subir MP3<input type="file" id="mf" accept="audio/mpeg" hidden></label>${D.musica?'<button class="btn sm" id="mx">Usar la de por defecto</button>':''}</div>
    <p class="muted small" style="margin:0">Usa solo música con licencia para uso público en el local.</p></div>
-  <div class="card"><h2>Reservas</h2>
-   <div class="f">Horas que se pueden reservar<div class="chips" id="hh">${D.reservas.horas.map(h=>`<button class="chip on" data-hx="${h}" title="Quitar">${h}</button>`).join('')}</div>
-    <div class="row"><input class="i" id="hn" type="time" style="width:140px"><button class="btn sm" id="ha">Añadir hora</button></div></div>
-   <div class="grid2">${F('reservas.max','Máximo de personas por reserva',{num:1,max:3})}${F('reservas.mesas','Número de mesas (para los QR)',{num:1,max:3})}</div>
-   ${F('reservas.whatsapp','WhatsApp del restaurante',{max:20,ph:'600 000 000'})}</div>`;
-  t.onclick=e=>{const x=e.target.closest('[data-hx]');if(x){setK('reservas.horas',D.reservas.horas.filter(h=>h!==x.dataset.hx));body();return}
-    if(e.target.id==='ha'){const v=$('#hn').value;if(!/^\d\d:\d\d$/.test(v))return toast('Elige una hora');if(!D.reservas.horas.includes(v))setK('reservas.horas',[...D.reservas.horas,v].sort());body();return}
-    if(e.target.id==='mx'){setK('musica','');body()}};
+  <div class="card"><h2>Mesas</h2><p class="muted">Cada mesa tiene su QR (en la pantalla «Mesas» del personal). Al escanearlo, el pedido llega a cocina con el número de mesa.</p>
+   ${F('mesas','Número de mesas',{num:1,max:3})}</div>`;
+  t.onclick=e=>{if(e.target.id==='mx'){setK('musica','');body()}};
   $('#mf').onchange=async()=>{const f=$('#mf').files[0];if(!f)return;if(f.size>15*1024*1024)return toast('La canción pesa demasiado (máx. 15 MB)');
     toast('Subiendo música…');try{const path=`${E.R.id}/musica/${Date.now()}.mp3`;chk(await sb.storage.from('medios').upload(path,f,{contentType:'audio/mpeg',cacheControl:'31536000'}));setK('musica',path);body();toast('Música lista. Pulsa Guardar.')}catch(e){fail(e)}}}
 
@@ -346,8 +339,7 @@ function tabLegal(t){t.oninput=t.onchange=t.onclick=null;
    <div class="grid2">${F('legal.titular','Razón social o nombre',{max:120})}${F('legal.nif','NIF / CIF',{max:20})}</div>
    ${F('legal.domicilio','Domicilio',{max:200})}
    <div class="grid2">${F('legal.email','Email de contacto',{max:120})}${F('legal.telefono','Teléfono',{max:30})}</div>
-   ${F('legal.registro','Registro Mercantil (si es sociedad)',{max:200})}
-   ${F('legal.conservacion','Cuánto se guardan las reservas',{max:120})}</div>`}
+   ${F('legal.registro','Registro Mercantil (si es sociedad)',{max:200})}</div>`}
 
 // ---------- tab: account ----------
 async function tabCuenta(t){t.oninput=t.onchange=null;
@@ -356,9 +348,9 @@ async function tabCuenta(t){t.oninput=t.onchange=null;
    <label class="f">Estado<select class="i" id="ce">${[['activo','Activo'],['prueba','Prueba (en preparación)'],['suspendido','Suspendido (la carta no se muestra)']].map(([k,l])=>`<option value="${k}"${E.R.estado===k?' selected':''}>${l}</option>`).join('')}</select></label></div>
    <label class="f">Enlace de la carta<span class="h">Si lo cambias, los QR impresos dejan de funcionar.</span><input class="i" id="cs" maxlength="40" value="${esc(E.R.slug)}"></label>
    <div class="row"><span class="grow"></span><button class="btn pri" id="ck">Guardar</button></div></div>
-  <div class="card"><h2>Personal del restaurante</h2><p class="muted">Pueden entrar en Cocina y Reservas de este restaurante, nada más. Crea también su usuario en Supabase › Authentication › Users con el mismo email.</p>
+  <div class="card"><h2>Personal del restaurante</h2><p class="muted">Pueden entrar en Cocina y Mesas de este restaurante, nada más. Crea también su usuario en Supabase › Authentication › Users con el mismo email.</p>
    <div id="pl"><i class="spin"></i></div><div class="row"><input class="i grow" id="pe" type="email" placeholder="cocina@restaurante.es"><button class="btn" id="pa">Añadir</button></div></div>
-  <div class="card"><h2>Borrar restaurante</h2><p class="muted">Se borran su carta, pedidos y reservas. No se puede deshacer.</p><div class="row"><button class="btn dan" id="cx">Borrar ${esc(E.R.nombre)}</button></div></div>`;
+  <div class="card"><h2>Borrar restaurante</h2><p class="muted">Se borran su carta y sus pedidos. No se puede deshacer.</p><div class="row"><button class="btn dan" id="cx">Borrar ${esc(E.R.nombre)}</button></div></div>`;
   const pl=async()=>{try{const ps=chk(await sb.from('personal').select('email').eq('restaurante_id',E.R.id).order('email'));
     $('#pl').innerHTML=ps.length?ps.map(p=>`<div class="row" style="padding:4px 0"><span class="grow">${esc(p.email)}</span><button class="btn sm dan" data-px="${esc(p.email)}">Quitar</button></div>`).join(''):'<p class="muted small" style="margin:0">Nadie todavía.</p>'}catch(e){fail(e)}};pl();
   t.onclick=async e=>{

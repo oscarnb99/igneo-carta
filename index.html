@@ -16,7 +16,6 @@
 .about{border-top:1px solid var(--line);margin-top:30px;padding:26px 0 0;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}.about h3{font:20px/1 var(--fh);text-transform:uppercase;font-weight:400;margin:0 0 8px}.about p{margin:0;color:var(--mut);white-space:pre-line;font-size:14px}.about a{color:var(--fire2)}
 .soc{display:flex;gap:8px;flex-wrap:wrap}.soc a{padding:8px 12px;border-radius:18px;background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600}
 html.no-pedidos .plus,html.no-pedidos #bag,html.no-pedidos .fs .add{display:none!important}
-html.no-reservas [data-book],html.no-reservar-portada .bkc{display:none!important}
 html.no-alg .algbtn{display:none!important}html.no-portada .cover{display:none!important}html.no-portada body{overflow:auto!important}html.no-musica #fsnd{display:none!important}
 .card.nov .body{padding-top:14px}.badge.nb{position:static;display:inline-block;align-self:flex-start;margin:14px 14px 0;background:var(--fire);color:var(--on);font:700 11px/1 var(--fb);padding:5px 7px;border-radius:4px}.badge.nb.sold{background:color-mix(in srgb,var(--ink) 15%,var(--card));color:var(--ink)}
 </style>
@@ -31,7 +30,6 @@ html.no-alg .algbtn{display:none!important}html.no-portada .cover{display:none!i
     <div class="eye rise" style="animation-delay:.35s" id="cveye"></div>
     <h2 id="cvh"></h2>
     <p class="rise" style="animation-delay:1.15s" id="cvp"></p>
-    <button class="bkc rise" data-book style="animation-delay:1.3s">Reservar mesa</button>
     <button class="go rise" id="go" style="animation-delay:1.4s" aria-label="Entrar a la carta"><span class="chev"><i></i><i></i><i></i></span>Desliza hacia arriba</button>
   </div>
 </section>
@@ -42,7 +40,6 @@ html.no-alg .algbtn{display:none!important}html.no-portada .cover{display:none!i
       <div class="logo" data-brand="logo"></div>
       <div class="sp"></div>
       <span class="mesa" id="mesaChip" hidden></span>
-      <button class="bk" data-book>Reservar</button>
       <button class="ic" id="bag" aria-label="Ver pedido"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 8h14l-1 13H6z"/><path d="M9 8a3 3 0 0 1 6 0"/></svg><span class="n" id="cnt"></span></button>
     </div>
     <nav class="tabs" id="tabs"></nav>

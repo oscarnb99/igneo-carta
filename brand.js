@@ -15,18 +15,19 @@ const PRESETS={
 const DEF={
   marca:{nombre:'',logo:'',punto:true,og_titulo:'',og_texto:''},
   paleta:PRESETS.brasa.paleta, tipos:PRESETS.brasa.tipos,
-  portada:{activa:true,etiqueta:'Experiencia inmersiva',titulo:'Vive\nlos platos\n*antes de*\n*probarlos.*',texto:'',reservar:true,videos:[]},
-  funciones:{pedidos:true,reservas:true,alergenos:true,musica:true},
+  portada:{activa:true,etiqueta:'Experiencia inmersiva',titulo:'Vive\nlos platos\n*antes de*\n*probarlos.*',texto:'',videos:[]},
+  funciones:{pedidos:true,alergenos:true,musica:true},
   musica:'',
-  reservas:{horas:['13:00','13:30','14:00','14:30','15:00','20:00','20:30','21:00','21:30','22:00'],max:12,mesas:12,whatsapp:''},
+  mesas:12,
   info:{horario:'',direccion:'',mapa:'',telefono:'',instagram:'',facebook:'',tiktok:'',web:''},
   aviso:{activo:false,texto:''},
   pie:'',
-  legal:{titular:'',nif:'',domicilio:'',email:'',telefono:'',registro:'',conservacion:'30 días después de la fecha de la reserva'}
+  legal:{titular:'',nif:'',domicilio:'',email:'',telefono:'',registro:''}
 };
 const isObj=o=>o&&typeof o==='object'&&!Array.isArray(o);
 function merge(a,b){const o={...a};if(!isObj(b))return o;for(const k in b){o[k]=isObj(a[k])&&isObj(b[k])?merge(a[k],b[k]):b[k]}return o}
-const full=aj=>merge(DEF,aj||{});
+// older restaurants kept the number of tables under the (now removed) bookings settings
+const full=aj=>{const o=merge(DEF,aj||{});if(aj&&aj.mesas==null&&aj.reservas&&+aj.reservas.mesas)o.mesas=+aj.reservas.mesas;return o};
 const hex=c=>/^#[0-9a-f]{6}$/i.test(c||'')?c:null;
 function lum(c){c=hex(c)||'#000000';const v=[1,3,5].map(i=>{const x=parseInt(c.slice(i,i+2),16)/255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

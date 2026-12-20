@@ -194,16 +194,16 @@ const LEGALTXT={
  aviso:()=>`<h2>Aviso legal</h2>
   <p>En cumplimiento del artículo 10 de la Ley 34/2002, de servicios de la sociedad de la información y de comercio electrónico (LSSI-CE), se informa de que esta carta digital pertenece a:</p>
   <ul><li><b>Titular:</b> ${esc(LG().titular)}</li><li><b>NIF:</b> ${esc(LG().nif)}</li><li><b>Domicilio:</b> ${esc(LG().domicilio)}</li><li><b>Email:</b> ${esc(LG().email)}</li><li><b>Teléfono:</b> ${esc(LG().telefono)}</li><li><b>Registro:</b> ${esc(LG().registro)}</li></ul>
-  <p><b>Uso.</b> La carta informa de los platos y precios de ${esc(LG().nombre)} y permite reservar mesa y enviar pedidos desde la mesa. Los precios incluyen IVA. Las fotos y vídeos son orientativos.</p>
+  <p><b>Uso.</b> La carta informa de los platos y precios de ${esc(LG().nombre)} y permite enviar pedidos a cocina desde la mesa. Los precios incluyen IVA. Las fotos y vídeos son orientativos.</p>
   <p><b>Propiedad intelectual.</b> Los textos, fotografías, vídeos y la música de esta carta pertenecen a ${esc(LG().nombre)} o a sus autores, y se usan con su autorización. No se permite copiarlos ni reutilizarlos sin permiso.</p>
   <p><b>Responsabilidad.</b> ${esc(LG().nombre)} procura que la información esté al día, pero la carta puede cambiar según el mercado y la temporada.</p>`,
  privacidad:()=>`<h2>Privacidad</h2>
   <p><b>Responsable.</b> ${esc(LG().titular)} (${esc(LG().nif)}), ${esc(LG().domicilio)}. Contacto: ${esc(LG().email)}.</p>
-  <p><b>Qué datos tratamos.</b> Al reservar: nombre, teléfono, fecha, hora, número de personas y comentarios. Al pedir desde la mesa: número de mesa, platos y notas para cocina. No pedimos más datos de los necesarios.</p>
-  <p><b>Para qué.</b> Gestionar tu reserva o tu pedido y contactarte por teléfono o WhatsApp para confirmarla. No enviamos publicidad.</p>
-  <p><b>Base legal.</b> La gestión de la reserva o el pedido que tú solicitas (artículo 6.1.b del Reglamento General de Protección de Datos).</p>
-  <p><b>Cuánto tiempo.</b> Las reservas se conservan hasta ${esc(LG().conservacion)}. Los pedidos, hasta el cierre del servicio del día.</p>
-  <p><b>Con quién se comparten.</b> Con nadie, salvo obligación legal. Si te confirmamos por WhatsApp, ese mensaje se rige también por las condiciones de WhatsApp.</p>
+  <p><b>Qué datos tratamos.</b> Al pedir desde la mesa: número de mesa, platos y notas para cocina. No pedimos nombre, teléfono ni ningún otro dato personal.</p>
+  <p><b>Para qué.</b> Preparar y servir tu pedido. No enviamos publicidad.</p>
+  <p><b>Base legal.</b> La gestión del pedido que tú solicitas (artículo 6.1.b del Reglamento General de Protección de Datos).</p>
+  <p><b>Cuánto tiempo.</b> Los pedidos se conservan hasta el cierre del servicio del día.</p>
+  <p><b>Con quién se comparten.</b> Con nadie, salvo obligación legal.</p>
   <p><b>Tus derechos.</b> Puedes pedir acceso, rectificación, supresión, oposición, limitación y portabilidad escribiendo a ${esc(LG().email)}. Si crees que no se han respetado, puedes reclamar ante la Agencia Española de Protección de Datos (aepd.es).</p>
   <p><b>En tu dispositivo.</b> La carta no usa cookies de publicidad ni de análisis. Guarda en tu navegador, solo para que funcione, tu mesa, tu pedido en curso y los alérgenos que has marcado. Las tipografías se cargan desde Google Fonts, que recibe la dirección IP de tu dispositivo.</p>`
 };

@@ -31,7 +31,7 @@ try{
     const all=await fetchAll();
     if(!all)return closed('Carta no encontrada','Revisa el enlace o pregunta en el restaurante.');
     ({R,secs,dishes}=all);
-    if(R.estado==='suspendido'&&!preview&&!/^#(cocina|reservas)$/.test(location.hash))return closed(R.nombre,'Esta carta no está disponible en este momento.');
+    if(R.estado==='suspendido'&&!preview&&!/^#(cocina|mesas|reservas)$/.test(location.hash))return closed(R.nombre,'Esta carta no está disponible en este momento.');
     window.MENU=toMenu(secs,dishes);
   }else{
     // demo without a platform: the example menu shipped with the page
@@ -51,7 +51,7 @@ function paintBrand(aj){
   aj=Brand.apply(aj);R.ajustes=aj;const name=aj.marca.nombre||R.nombre;
   window.LEGAL={...aj.legal,nombre:name};
   window.BGM=aj.musica?Brand.media(aj.musica):'orquesta.mp3';
-  window.FEAT=aj.funciones;window.RES=aj.reservas;
+  window.FEAT=aj.funciones;window.MESAS=Math.max(1,Math.min(60,+aj.mesas||12));
   document.title=name+' · Carta';
   document.querySelectorAll('[data-brand=logo]').forEach(el=>el.innerHTML=Brand.logoHTML(aj,R.nombre));
   const P=aj.portada;
@@ -62,8 +62,7 @@ function paintBrand(aj){
   $('#cvp').textContent=P.texto||'';
   window.REEL=(P.videos||[]).filter(id=>byMedia[id]);if(!window.REEL.length)window.REEL=Object.keys(byMedia).slice(0,6);
   const cl=document.documentElement.classList;
-  cl.toggle('no-pedidos',!aj.funciones.pedidos);cl.toggle('no-reservas',!aj.funciones.reservas);cl.toggle('no-alg',!aj.funciones.alergenos);cl.toggle('no-musica',!aj.funciones.musica);
-  cl.toggle('no-reservar-portada',!P.reservar);
+  cl.toggle('no-pedidos',!aj.funciones.pedidos);cl.toggle('no-alg',!aj.funciones.alergenos);cl.toggle('no-musica',!aj.funciones.musica);
   cl.toggle('no-portada',P.activa===false);
   const n=$('#notice');n.hidden=!(aj.aviso.activo&&aj.aviso.texto);n.textContent=aj.aviso.texto||'';
   $('#pie').textContent=aj.pie||'';
@@ -93,7 +92,7 @@ if(preview)addEventListener('message',e=>{if(e.origin!==location.origin||!e.data
 let t=0;
 async function refresh(){try{const all=await fetchAll();if(!all)return;
   R.nombre=all.R.nombre;R.estado=all.R.estado;
-  if(R.estado==='suspendido'&&!preview&&!/^#(cocina|reservas)$/.test(location.hash))return location.reload();
+  if(R.estado==='suspendido'&&!preview&&!/^#(cocina|mesas|reservas)$/.test(location.hash))return location.reload();
   window.MENU=toMenu(all.secs,all.dishes);index();paintBrand(all.R.ajustes);window.IG&&IG.setMenu(window.MENU)}catch(e){}}
 if(sb){
   const later=()=>{clearTimeout(t);t=setTimeout(refresh,700)};
