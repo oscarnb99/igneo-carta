@@ -1,2 +1,5 @@
 .claude/
 pruebas-video/
+node_modules/
+test-results/
+playwright-report/
