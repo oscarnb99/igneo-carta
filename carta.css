@@ -200,6 +200,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .lg{max-width:380px;margin:12vh auto 0;display:flex;flex-direction:column;gap:12px}.lg .logo{font:30px/1 var(--fh)}.lg .logo b{color:var(--fire)}
 .lg h1{font:34px/1 var(--fh);font-weight:400;text-transform:uppercase;margin:6px 0 0}.lg .sub{color:var(--mut);margin:0 0 6px}.lg .pill{align-self:center}
 .lgerr{color:var(--fire2);font-size:14px;min-height:18px;margin:0}
+.oerr{color:var(--fire2);font-size:14px;margin:0 0 10px}
 .qrs{max-width:900px;margin-top:34px}.qrs h2{font:24px/1 var(--fh);text-transform:uppercase;font-weight:400;margin:0 0 6px}
 .qrs .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .inl{display:flex;align-items:center;gap:10px;color:var(--mut);font-size:14px}.inl input{width:90px}

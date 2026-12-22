@@ -1,0 +1,124 @@
+// Reglas del servidor: precios, límites y permisos. npm run test:bd
+const { test, beforeEach } = require('node:test');
+const assert = require('node:assert/strict');
+const { crearBD, ID } = require('./bd-local');
+
+const COCINA = 'cocina@test.es', AJENO = 'otro@test.es';
+let bd, n;
+const nuevoId = () => 'pedido' + String(++n).padStart(20, '0');
+const pedir = async (items, { id = nuevoId(), mesa = 4, rest = ID.rest, notas = '' } = {}) =>
+  (await bd.como(null, 'select crear_pedido($1,$2,$3,$4,$5) as o', [id, rest, mesa, JSON.stringify(items), notas]))[0].o;
+const leer = async id => (await bd.db.query('select data from pedidos where id=$1', [id])).rows[0].data;
+const marcar = (email, marcas, si = true) => bd.como(email, 'select marcar_servido($1,$2)', [JSON.stringify(marcas), si]);
+const cerrar = (email, ids) => bd.como(email, 'select cerrar_pedidos($1)', [ids]);
+const contar = async () => (await bd.db.query('select count(*)::int n from pedidos')).rows[0].n;
+
+beforeEach(async () => { bd = await crearBD(); n = 0; });
+
+test('el servidor pone nombre, precio y total, diga lo que diga el móvil', async () => {
+  const o = await pedir([{ id: ID.bravas, qty: 2, price: 0, name: 'Gratis' }, { id: ID.chuleton, qty: 1, price: 0 }], { notas: '  al punto ' });
+  assert.deepEqual(o.items.map(i => [i.name, i.qty, i.price]), [['Bravas', 2, 6.5], ['Chuletón', 1, 48]]);
+  assert.equal(o.total, 61);
+  assert.equal(o.estado, 'nuevo');
+  assert.equal(o.notas, 'al punto');
+  assert.match(o.codigo, /^[A-Z0-9]{3}$/);
+  assert.ok(Math.abs(o.creado - Date.now()) < 60000);
+  assert.equal((await leer(o.id)).total, 61);
+});
+
+test('un plato repetido se suma en una línea', async () => {
+  const o = await pedir([{ id: ID.bravas, qty: 1 }, { id: ID.bravas, qty: 2 }]);
+  assert.equal(o.items.length, 1);
+  assert.equal(o.items[0].qty, 3);
+});
+
+test('reenviar el mismo pedido no lo duplica, y no sirve para leer el de otra mesa', async () => {
+  const id = nuevoId();
+  const a = await pedir([{ id: ID.bravas, qty: 1 }], { id });
+  assert.deepEqual(await pedir([{ id: ID.bravas, qty: 1 }], { id }), a);
+  assert.equal(await contar(), 1);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { id, mesa: 5 }), /no es válido/);
+});
+
+test('no se puede pedir lo agotado, lo oculto ni lo de otro restaurante', async () => {
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }, { id: ID.agotado, qty: 1 }]), /Ya no queda: Percebes/);
+  for (const id of [ID.oculto, ID.enOculta, ID.deOtro]) await assert.rejects(pedir([{ id, qty: 1 }]), /Ya no queda/);
+  assert.equal(await contar(), 0);
+});
+
+test('rechaza pedidos mal formados', async () => {
+  for (const items of [[], {}, [1], [{ id: 'x', qty: 1 }], [{ id: ID.bravas, qty: 0 }], [{ id: ID.bravas, qty: -3 }],
+    [{ id: ID.bravas, qty: 1.5 }], [{ id: ID.bravas, qty: 99 }], [{ id: ID.bravas }], Array(41).fill({ id: ID.bravas, qty: 1 })])
+    await assert.rejects(pedir(items), undefined, JSON.stringify(items).slice(0, 60));
+  for (const mesa of [0, -1, 301, null]) await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { mesa }), /mesa/);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { id: "a'b" }), /no es válido/);
+  assert.equal(await contar(), 0);
+});
+
+test('no se puede pedir si está suspendido o con los pedidos desactivados', async () => {
+  await bd.db.exec(`update restaurantes set ajustes='{"funciones":{"pedidos":false}}'`);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }]), /no se puede pedir/);
+  await bd.db.exec(`update restaurantes set ajustes='{}', estado='suspendido'`);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }]), /no se puede pedir/);
+});
+
+test('límite de 20 pedidos por mesa cada 10 minutos, sin afectar a las demás', async () => {
+  for (let i = 0; i < 20; i++) await pedir([{ id: ID.bravas, qty: 1 }]);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }]), /demasiados pedidos/);
+  await pedir([{ id: ID.bravas, qty: 1 }], { mesa: 5 });
+  await bd.db.exec('update pedidos set creado = creado - 600001');
+  await pedir([{ id: ID.bravas, qty: 1 }]);
+});
+
+test('dos pantallas marcan líneas del mismo pedido y no se pisan', async () => {
+  const o = await pedir([{ id: ID.bravas, qty: 1 }, { id: ID.chuleton, qty: 1 }]);
+  await marcar(COCINA, { [o.id]: [0] });
+  const primera = (await leer(o.id)).sv_0;
+  await marcar(COCINA, { [o.id]: [1] });
+  await marcar(COCINA, { [o.id]: [0, 99, -1] }); // repetir no cambia la hora; las líneas que no existen se ignoran
+  const d = await leer(o.id);
+  assert.ok(d.sv_0 > 0 && d.sv_1 > 0);
+  assert.equal(d.sv_0, primera);
+  assert.equal(d.sv_99, undefined);
+  await marcar(COCINA, { [o.id]: [1] }, false);
+  assert.equal((await leer(o.id)).sv_1, 0);
+});
+
+test('solo se cierra un pedido con todo servido', async () => {
+  const o = await pedir([{ id: ID.bravas, qty: 1 }, { id: ID.chuleton, qty: 1 }]);
+  await marcar(COCINA, { [o.id]: [0] });
+  await cerrar(COCINA, [o.id]);
+  assert.equal((await leer(o.id)).estado, 'nuevo');
+  await marcar(COCINA, { [o.id]: [1] });
+  await cerrar(COCINA, [o.id]);
+  assert.equal((await leer(o.id)).estado, 'entregado');
+});
+
+test('ni un visitante ni el personal de otro restaurante tocan los pedidos', async () => {
+  const o = await pedir([{ id: ID.bravas, qty: 1 }]);
+  await marcar(AJENO, { [o.id]: [0] });
+  await cerrar(AJENO, [o.id]);
+  assert.deepEqual(await bd.como(AJENO, 'select * from pedidos'), []);
+  const d = await leer(o.id);
+  assert.equal(d.sv_0, undefined);
+  assert.equal(d.estado, 'nuevo');
+  await assert.rejects(marcar(null, { [o.id]: [0] }), /permission denied/);
+  await assert.rejects(cerrar(null, [o.id]), /permission denied/);
+  for (const sql of ['select * from pedidos', 'truncate pedidos', 'delete from pedidos', "update platos set precio = 0", 'select * from personal', 'select * from admins'])
+    await assert.rejects(bd.como(null, sql), /permission denied/, sql);
+  await assert.rejects(bd.como(AJENO, 'truncate pedidos'), /permission denied/);
+});
+
+const DIRECTO = [`insert into pedidos (id, restaurante_id, data) values ('hecho-a-mano', $1, '{"estado":"nuevo","mesa":4,"total":0,"items":[{"name":"Chuletón","qty":1,"price":0}]}')`, [ID.rest]];
+test('la vía antigua sigue abierta tras el paso 2 y queda cerrada tras el 3', async () => {
+  bd = await crearBD({ hasta: 2 });
+  await bd.como(null, ...DIRECTO); // la carta publicada aún puede pedir…
+  await pedir([{ id: ID.bravas, qty: 1 }]); // …y la nueva también
+  await bd.aplicar(3);
+  await bd.db.exec("delete from pedidos where id='hecho-a-mano'");
+  await assert.rejects(bd.como(null, ...DIRECTO), /permission denied/);
+  await assert.rejects(bd.como(AJENO, ...DIRECTO), /row-level security/);
+  await pedir([{ id: ID.bravas, qty: 1 }]);
+  await bd.aplicar(2); await bd.aplicar(3); // se pueden repetir sin romper nada
+  await pedir([{ id: ID.bravas, qty: 1 }]);
+});

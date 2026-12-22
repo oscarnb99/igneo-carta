@@ -1,8 +1,9 @@
-// Pruebas de extremo a extremo en modo demostración (sin base de datos): npm test
+// Pruebas de extremo a extremo, en modo demostración y con un Postgres local: npm test
 const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: 'tests',
+  testMatch: '**/*.spec.js',
   timeout: 60_000,
   fullyParallel: false,
   reporter: [['list']],
