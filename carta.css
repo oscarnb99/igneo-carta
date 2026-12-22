@@ -176,7 +176,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .tb.done{border-top-color:var(--ok);animation:vanish 4s ease-in forwards}@keyframes vanish{0%,70%{opacity:1;transform:none}100%{opacity:0;transform:scale(.94)}}
 .fin{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:8px;color:var(--ok);font-weight:700}
 .mine s{text-decoration:none}.mine s.sv{text-decoration:line-through;opacity:.6}
-@media print{body.staffmode #staff>*:not(.qrs),.qrs>:not(.qgrid){display:none!important}#staff,.qrs{margin:0;padding:0}body{background:#fff}.qgrid{grid-template-columns:repeat(4,1fr)}.qgrid figure{break-inside:avoid;border:1px solid #ccc}}
+@media print{.qgrid .newcode{display:none}body.staffmode #staff>*:not(.qrs),.qrs>:not(.qgrid){display:none!important}#staff,.qrs{margin:0;padding:0}body{background:#fff}.qgrid{grid-template-columns:repeat(4,1fr)}.qgrid figure{break-inside:avoid;border:1px solid #ccc}}
 .ed{max-width:900px}.ed h3{font:22px/1 var(--fh);font-weight:400;text-transform:uppercase;margin:22px 0 8px;color:var(--mut)}
 .edbar{display:flex;flex-direction:column;gap:10px;position:sticky;top:0;z-index:2;background:var(--bg);padding:8px 0}
 .edbar input{height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 14px;font:16px var(--fb)}
@@ -207,6 +207,7 @@ body.staffmode>header,body.staffmode>main,body.staffmode .fs,body.staffmode .cov
 .qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px;margin-top:14px}
 .qgrid figure{margin:0;background:#fff;color:#000;border-radius:12px;padding:10px;text-align:center}.qgrid svg{width:100%;height:auto;display:block}
 .qgrid figcaption{font:20px/1 var(--fh);margin-top:6px}
+.qgrid .newcode{margin-top:8px;min-height:36px;padding:0 8px;border:0;background:none;color:#555;font:12px var(--fb);text-decoration:underline;cursor:pointer}
 @media (max-height:720px){.cv p{font-size:14px;margin-top:10px}.go{margin-top:12px}.eye{margin-bottom:10px}}
 .alg{font-size:11px!important;line-height:1.35!important;color:var(--mut)!important;-webkit-line-clamp:3!important}
 .alg b{color:var(--fire2);font-weight:600}

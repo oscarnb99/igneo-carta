@@ -6,7 +6,8 @@ const { crearBD, ID } = require('./bd-local');
 
 let bd, cortar;
 const RPC = {
-  crear_pedido: ['p_id', 'p_restaurante', 'p_mesa', 'p_items', 'p_notas'],
+  crear_pedido: ['p_id', 'p_restaurante', 'p_mesa', 'p_items', 'p_notas', 'p_codigo'],
+  codigos_mesas: ['p_restaurante'], cambiar_codigo: ['p_restaurante', 'p_mesa'],
   marcar_servido: ['p_marcas', 'p_servido'], cerrar_pedidos: ['p_ids'],
   mis_pedidos: ['ids'], mi_acceso: [], limpiar: [],
 };
@@ -16,7 +17,7 @@ const seguro = s => { if (!/^[a-z_, *]+$/.test(s)) throw new Error('nombre raro:
 async function atender({ email, fn, args, q }) {
   try {
     if (fn) {
-      const v = RPC[fn].map(k => JSONB.includes(k) ? JSON.stringify(args[k]) : args[k]);
+      const v = RPC[fn].map(k => JSONB.includes(k) ? JSON.stringify(args[k]) : args[k] === undefined ? null : args[k]);
       const rows = await bd.como(email, `select ${fn}(${v.map((_, i) => '$' + (i + 1)).join(',')}) as r`, v);
       // el pedido se guarda, pero la respuesta no llega al móvil
       if (cortar === fn) { cortar = null; return { error: { message: 'Failed to fetch' } }; }
@@ -142,4 +143,48 @@ test('la mesa no se arrastra a la carta de otro restaurante', async ({ context }
   await expect(p.locator('#mesaChip')).toBeHidden();
   await p.goto('/?r=prueba'); // al volver, sigue siendo la suya
   await expect(p.locator('#mesaChip')).toHaveText('Mesa 4');
+});
+
+test('con código en los QR: se imprime, se escanea, se pide y se cambia', async ({ context }) => {
+  await bd.db.exec(`update restaurantes set ajustes = '{"mesas":6,"funciones":{"codigo_qr":true}}'`);
+  const c = await context.newPage();
+  await c.goto('/?r=prueba#mesas');
+  await c.locator('#lge').fill('cocina@test.es');
+  await c.locator('#lgp').fill('clave-de-prueba');
+  await c.locator('#lgb').click();
+  await expect(c.locator('#qgrid figure')).toHaveCount(6);
+  const enlace = async n => new URL(await c.locator('#qgrid figure').nth(n - 1).getAttribute('data-url')).hash;
+  const viejo = await enlace(4);
+  expect(viejo).toMatch(/^#mesa-4-[0-9a-f]{10}$/);
+
+  // sin escanear, o con un enlace de mesa sin código, no se puede enviar
+  const fuera = await abrir(context, 4);
+  await llenar(fuera, ['Bravas']);
+  await expect(fuera.locator('#sheet')).toContainText('Escanea el QR de tu mesa');
+  await expect(fuera.locator('#osend')).toHaveCount(0);
+
+  const p = await context.newPage();
+  await p.goto('/?r=prueba' + viejo);
+  await p.locator('#go').click();
+  await expect(p.locator('#mesaChip')).toHaveText('Mesa 4');
+  await llenar(p, ['Bravas']);
+  await p.locator('#osend').click();
+  await expect(p.locator('#sheet')).toContainText('¡Pedido enviado!');
+  await p.locator('#okclose').click();
+
+  // el personal cambia el código: el QR viejo deja de servir y el nuevo funciona
+  c.on('dialog', d => d.accept());
+  await c.locator('[data-newcode="4"]').click();
+  await expect.poll(() => enlace(4)).not.toBe(viejo);
+  await llenar(p, ['Brownie']);
+  await p.locator('#osend').click();
+  await expect(p.locator('#oerr')).toContainText('Este QR ya no sirve');
+  await p.goto('/?r=prueba&otra=1' + await enlace(4));
+  await p.locator('#go').click();
+  await llenar(p, ['Brownie']);
+  await p.locator('#osend').click();
+  await expect(p.locator('#sheet')).toContainText('¡Pedido enviado!');
+  expect((await pedidos()).map(o => o.items[0].name)).toEqual(['Bravas', 'Brownie']);
+  await c.emulateMedia({ media: 'print' }); // el botón no sale en el papel
+  await expect(c.locator('.newcode').first()).toBeHidden();
 });

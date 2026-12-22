@@ -8,6 +8,7 @@ Las migraciones de `migrations/` son la referencia de tablas, reglas de acceso y
 | `…000200_pedidos_en_servidor.sql` | Precios, límite de pedidos y platos servidos en el servidor | 1.º | 2.º |
 | `…000300_cerrar_via_antigua.sql` | Impide escribir pedidos a mano | 3.º | 3.º |
 | `…000400_mesas_que_existen.sql` | Solo admite las mesas que tiene cada restaurante | 4.º | 4.º |
+| `…000500_codigo_en_los_qr.sql` | Código secreto en el QR de cada mesa | 5.º | 5.º |
 
 ## Actualizar el proyecto actual (en este orden, fuera del horario de servicio)
 
@@ -16,7 +17,11 @@ Las migraciones de `migrations/` son la referencia de tablas, reglas de acceso y
 3. Supabase › SQL Editor: ejecutar `…000300…`.
 4. Supabase › SQL Editor: ejecutar `…000400…` (antes o después de publicar, da igual).
 
-Los pasos 1 a 3 se hicieron el 22/12/2026. Si se repite la migración 2, hay que repetir después la 4.
+5. Supabase › SQL Editor: ejecutar `…000500…` **antes** de publicar la carta que imprime los QR con código.
+   Después, imprimir los QR (pantalla «Mesas»), ponerlos y activar «Pedir solo escaneando el QR» en el panel.
+
+Los pasos 1 a 4 se hicieron el 22/12/2026. Si se repite la 2 o la 4, hay que repetir después la 5:
+si no, quedarían dos versiones de `crear_pedido` y no se podría pedir.
 
 Si se publica la carta antes del paso 1, no se podrá pedir hasta ejecutarlo.
 Recarga la pantalla de cocina después del paso 2.

@@ -94,6 +94,8 @@ async function createRest(nombre,slug,estado,fromId,preset){
     const src=chk(await sb.from('restaurantes').select('ajustes').eq('id',fromId).single());
     aj=Brand.merge(src.ajustes,{marca:{nombre,logo:'',og_titulo:'',og_texto:''},legal:Brand.DEF.legal,info:Brand.DEF.info,aviso:Brand.DEF.aviso,pie:''});
   }else{const p=Brand.PRESETS[preset]||Brand.PRESETS.brasa;aj={marca:{nombre},paleta:p.paleta,tipos:p.tipos,portada:{titulo:nombre,texto:'',videos:[]}}}
+  // a new restaurant has no old QR codes on its tables: ordering needs the secret code from day one
+  aj=Brand.merge(aj,{funciones:{...(aj.funciones||{}),codigo_qr:true}});
   chk(await sb.from('restaurantes').insert({id,slug,nombre,estado,ajustes:aj}));
   if(fromId){
     const secs=chk(await sb.from('secciones').select('*').eq('restaurante_id',fromId).order('orden'));
@@ -322,6 +324,8 @@ function tabInfo(t){t.oninput=t.onchange=t.onclick=null;
 function tabFunciones(t){const D=E.draft;t.oninput=t.onchange=null;
   t.innerHTML=`<div class="card"><h2>Qué puede hacer el cliente</h2>
    ${F('funciones.pedidos','Pedir desde la mesa (envía el pedido a la pantalla de cocina)',{type:'sw'})}
+   ${F('funciones.codigo_qr','Pedir solo escaneando el QR de la mesa (cada QR lleva un código secreto)',{type:'sw'})}
+   <p class="muted small" style="margin:0">Actívalo cuando las mesas ya tengan puestos los QR con código: los antiguos dejarán de servir para pedir.</p>
    ${F('funciones.alergenos','Filtro de alérgenos (los alérgenos de cada plato se muestran siempre)',{type:'sw'})}
    ${F('funciones.musica','Música al ver los vídeos',{type:'sw'})}
    <div class="row"><span class="muted small grow">Música: ${D.musica?'pista propia subida':'banda sonora por defecto'}</span>

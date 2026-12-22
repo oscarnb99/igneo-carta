@@ -6,8 +6,9 @@ const { crearBD, ID } = require('./bd-local');
 const COCINA = 'cocina@test.es', AJENO = 'otro@test.es';
 let bd, n;
 const nuevoId = () => 'pedido' + String(++n).padStart(20, '0');
-const pedir = async (items, { id = nuevoId(), mesa = 4, rest = ID.rest, notas = '' } = {}) =>
-  (await bd.como(null, 'select crear_pedido($1,$2,$3,$4,$5) as o', [id, rest, mesa, JSON.stringify(items), notas]))[0].o;
+const pedir = async (items, { id = nuevoId(), mesa = 4, rest = ID.rest, notas = '', codigo } = {}) =>
+  (await bd.como(null, `select crear_pedido($1,$2,$3,$4,$5${codigo === undefined ? '' : ',$6'}) as o`,
+    [id, rest, mesa, JSON.stringify(items), notas, ...(codigo === undefined ? [] : [codigo])]))[0].o;
 const leer = async id => (await bd.db.query('select data from pedidos where id=$1', [id])).rows[0].data;
 const marcar = (email, marcas, si = true) => bd.como(email, 'select marcar_servido($1,$2)', [JSON.stringify(marcas), si]);
 const cerrar = (email, ids) => bd.como(email, 'select cerrar_pedidos($1)', [ids]);
@@ -64,6 +65,40 @@ test('solo se puede pedir desde las mesas que tiene el restaurante', async () =>
     assert.equal((await pedir(una, { mesa: ultima })).mesa, ultima);
     await assert.rejects(pedir(una, { mesa: ultima + 1 }), new RegExp(`de la 1 a la ${ultima}\\.`));
   }
+});
+
+const codigos = async (email, rest = ID.rest) => (await bd.como(email, 'select codigos_mesas($1) c', [rest]))[0].c;
+test('con el código activado solo se pide con el QR de esa mesa', async () => {
+  const una = [{ id: ID.bravas, qty: 1 }];
+  const c = await codigos(COCINA);
+  assert.equal(Object.keys(c).length, 12);
+  assert.equal(new Set(Object.values(c)).size, 12);
+  assert.match(c[4], /^[0-9a-f]{10}$/);
+  assert.deepEqual(await codigos(COCINA), c); // volver a abrir la página no cambia los QR impresos
+  await pedir(una); // sin activar, los QR antiguos siguen valiendo
+  await bd.db.exec(`update restaurantes set ajustes='{"mesas":14,"funciones":{"codigo_qr":true}}'`);
+  for (const codigo of [undefined, null, '', 'inventado0', c[5]]) await assert.rejects(pedir(una, { codigo }), /Escanea otra vez/);
+  assert.equal((await pedir(una, { codigo: c[4] })).codigo.length, 3);
+  // código nuevo: el QR anterior deja de servir, y solo el de esa mesa
+  const nuevo = (await bd.como(COCINA, 'select cambiar_codigo($1,4) c', [ID.rest]))[0].c;
+  await assert.rejects(pedir(una, { codigo: c[4] }), /Escanea otra vez/);
+  await pedir(una, { codigo: nuevo });
+  await pedir(una, { mesa: 5, codigo: c[5] });
+  // con más mesas se crean las que faltan y las demás no cambian
+  const mas = await codigos(COCINA);
+  assert.equal(Object.keys(mas).length, 14);
+  assert.deepEqual(mas, { ...mas, ...c, 4: nuevo });
+});
+
+test('los códigos solo los ve y los cambia el personal del restaurante', async () => {
+  await codigos(COCINA);
+  await assert.rejects(codigos(null), /permission denied/);
+  await assert.rejects(codigos(AJENO), /Sin permiso/);
+  await assert.rejects(bd.como(null, 'select cambiar_codigo($1,4)', [ID.rest]), /permission denied/);
+  await assert.rejects(bd.como(AJENO, 'select cambiar_codigo($1,4)', [ID.rest]), /Sin permiso/);
+  await assert.rejects(bd.como(COCINA, 'select cambiar_codigo($1,99)', [ID.rest]), /no existe/);
+  for (const email of [null, COCINA, AJENO]) await assert.rejects(bd.como(email, 'select * from mesas_codigos'), /permission denied/);
+  assert.equal(Object.keys(await codigos('admin@test.es')).length, 12);
 });
 
 test('no se puede pedir si está suspendido o con los pedidos desactivados', async () => {
@@ -132,6 +167,6 @@ test('la vía antigua sigue abierta tras el paso 2 y queda cerrada tras el 3', a
   await pedir([{ id: ID.bravas, qty: 1 }]);
   await bd.aplicar(4);
   await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { mesa: 13 }), /de la 1 a la 12/);
-  await bd.aplicar(2); await bd.aplicar(3); await bd.aplicar(4); // se pueden repetir sin romper nada
+  await bd.aplicar(2); await bd.aplicar(3); await bd.aplicar(4); await bd.aplicar(5); await bd.aplicar(5); // se pueden repetir sin romper nada
   await pedir([{ id: ID.bravas, qty: 1 }]);
 });
