@@ -51,7 +51,7 @@ function paintBrand(aj){
   aj=Brand.apply(aj);R.ajustes=aj;const name=aj.marca.nombre||R.nombre;
   window.LEGAL={...aj.legal,nombre:name};
   window.BGM=aj.musica?Brand.media(aj.musica):'orquesta.mp3';
-  window.FEAT=aj.funciones;window.MESAS=Math.max(1,Math.min(60,+aj.mesas||12));
+  window.FEAT=aj.funciones;window.MESAS=Math.max(1,Math.min(300,Math.floor(+aj.mesas)||12));
   document.title=name+' · Carta';
   document.querySelectorAll('[data-brand=logo]').forEach(el=>el.innerHTML=Brand.logoHTML(aj,R.nombre));
   const P=aj.portada;

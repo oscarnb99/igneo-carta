@@ -112,3 +112,34 @@ test('si se corta la conexión y se reenvía, llega un solo pedido', async ({ co
   await expect(p.locator('#sheet')).toContainText('¡Pedido enviado!');
   expect(await pedidos()).toHaveLength(1);
 });
+
+test('si se escribe una mesa que no existe, avisa y no envía nada', async ({ context }) => {
+  const p = await context.newPage();
+  await p.goto('/?r=prueba#mesa-120'); // un QR de una mesa que no existe no fija la mesa
+  await p.locator('#go').click();
+  await expect(p.locator('#mesaChip')).toBeHidden();
+  await llenar(p, ['Bravas']);
+  await p.locator('#omesa').fill('120');
+  await p.locator('#osend').click();
+  await expect(p.getByText('las mesas van de la 1 a la 12')).toBeVisible();
+  expect(await pedidos()).toHaveLength(0);
+  // el restaurante quita mesas con la carta ya abierta: lo explica el servidor
+  await bd.db.exec(`update restaurantes set ajustes = '{"mesas":8}'`);
+  await p.locator('#omesa').fill('10');
+  await p.locator('#osend').click();
+  await expect(p.locator('#oerr')).toContainText('van de la 1 a la 8');
+  await p.locator('#omesa').fill('8');
+  await p.locator('#osend').click();
+  await expect(p.locator('#sheet')).toContainText('¡Pedido enviado!');
+  expect((await pedidos()).map(o => o.mesa)).toEqual([8]);
+});
+
+test('la mesa no se arrastra a la carta de otro restaurante', async ({ context }) => {
+  const p = await abrir(context, 4);
+  await expect(p.locator('#mesaChip')).toHaveText('Mesa 4');
+  await p.goto('/?r=otro');
+  await expect(p).toHaveTitle(/Otro/);
+  await expect(p.locator('#mesaChip')).toBeHidden();
+  await p.goto('/?r=prueba'); // al volver, sigue siendo la suya
+  await expect(p.locator('#mesaChip')).toHaveText('Mesa 4');
+});

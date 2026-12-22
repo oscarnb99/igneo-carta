@@ -55,6 +55,17 @@ test('rechaza pedidos mal formados', async () => {
   assert.equal(await contar(), 0);
 });
 
+test('solo se puede pedir desde las mesas que tiene el restaurante', async () => {
+  const una = [{ id: ID.bravas, qty: 1 }];
+  // [ajustes, última mesa que vale]: sin configurar o vacío son 12, como en la carta
+  for (const [ajustes, ultima] of [[{}, 12], [{ mesas: 0 }, 12], [{ mesas: 20 }, 20], [{ mesas: '8' }, 8],
+    [{ reservas: { mesas: 15 } }, 15], [{ mesas: 5, reservas: { mesas: 15 } }, 5], [{ mesas: 999 }, 300]]) {
+    await bd.db.query('update restaurantes set ajustes=$1', [JSON.stringify(ajustes)]);
+    assert.equal((await pedir(una, { mesa: ultima })).mesa, ultima);
+    await assert.rejects(pedir(una, { mesa: ultima + 1 }), new RegExp(`de la 1 a la ${ultima}\\.`));
+  }
+});
+
 test('no se puede pedir si está suspendido o con los pedidos desactivados', async () => {
   await bd.db.exec(`update restaurantes set ajustes='{"funciones":{"pedidos":false}}'`);
   await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }]), /no se puede pedir/);
@@ -119,6 +130,8 @@ test('la vía antigua sigue abierta tras el paso 2 y queda cerrada tras el 3', a
   await assert.rejects(bd.como(null, ...DIRECTO), /permission denied/);
   await assert.rejects(bd.como(AJENO, ...DIRECTO), /row-level security/);
   await pedir([{ id: ID.bravas, qty: 1 }]);
-  await bd.aplicar(2); await bd.aplicar(3); // se pueden repetir sin romper nada
+  await bd.aplicar(4);
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { mesa: 13 }), /de la 1 a la 12/);
+  await bd.aplicar(2); await bd.aplicar(3); await bd.aplicar(4); // se pueden repetir sin romper nada
   await pedir([{ id: ID.bravas, qty: 1 }]);
 });

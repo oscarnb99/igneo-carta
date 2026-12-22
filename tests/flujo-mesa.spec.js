@@ -96,4 +96,6 @@ test('ya no hay reservas y el enlace antiguo lleva a Mesas', async ({ page }) =>
   await expect(page).toHaveURL(/#mesas$/);
   await expect(page.locator('.st-nav a.on')).toHaveText('Mesas');
   await expect(page.locator('#nmesas')).toHaveValue('12');
+  await page.locator('#nmesas').fill('40'); // no se imprimen QR de mesas que no existen
+  await expect(page.locator('#qgrid figure')).toHaveCount(12);
 });

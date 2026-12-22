@@ -61,10 +61,13 @@ const Store=(()=>{
 })();
 
 // ---------- table from the QR (#mesa-7) ----------
+// remembered per restaurant, so opening another one's menu in the same tab starts without a table
+const SK='igneo:'+window.R.slug+':';
 let mesa=null;
+const isTable=n=>n>=1&&n<=window.MESAS;
 function readTable(){const m=/^#mesa-(\d{1,3})$/.exec(location.hash);
-  if(m){mesa=+m[1];try{sessionStorage.setItem('igneo:mesa',mesa)}catch(e){}}
-  else{try{const s=sessionStorage.getItem('igneo:mesa');if(s)mesa=+s}catch(e){}}
+  if(m){mesa=isTable(+m[1])?+m[1]:null;try{mesa?sessionStorage.setItem(SK+'mesa',mesa):sessionStorage.removeItem(SK+'mesa')}catch(e){}}
+  else{try{const s=+sessionStorage.getItem(SK+'mesa');if(isTable(s))mesa=s}catch(e){}}
   const chip=$('#mesaChip');if(chip){chip.hidden=!mesa;chip.textContent=mesa?`Mesa ${mesa}`:''}}
 
 // an order's lines are served one by one from the kitchen screen: data.sv_<line> holds when
@@ -73,7 +76,7 @@ const allServed=o=>(o.items||[]).every((x,i)=>served(o,i));
 const estado=o=>allServed(o)?'Servido':(o.items||[]).some((x,i)=>served(o,i))?'Sirviéndose':'Recibido en cocina';
 const code=()=>Array.from({length:3},()=>'ACDEFGHJKMNPQRTUVWXY34679'[Math.floor(Math.random()*25)]).join('');
 const demoNote=()=>Store.mode!=='local'?'':'<p class="fine">Modo demostración: se guarda solo en este dispositivo. En el servicio real llega al restaurante al instante.</p>';
-let mine=[];try{mine=JSON.parse(sessionStorage.getItem('igneo:mine')||'[]')}catch(e){}
+let mine=[];try{mine=JSON.parse(sessionStorage.getItem(SK+'mine')||'[]')}catch(e){}
 let notas=''; // the kitchen notes survive changing quantities (guests write allergies there)
 document.addEventListener('input',e=>{if(e.target.id==='onotas')notas=e.target.value});
 let orders=[],ordersOn=false;
@@ -103,13 +106,13 @@ let sending=null; // {key,id}: a retry of the same order keeps its id, so it can
 async function sendOrder(btn){
   const ks=Object.keys(cart);if(!ks.length)return;
   const m=mesa||parseInt(($('#omesa')||{}).value,10);
-  if(!m||m<1||m>300){IG.toast('Escribe tu número de mesa');$('#omesa')&&$('#omesa').focus();return}
+  if(!isTable(m)){IG.toast(m?`Revisa el número: las mesas van de la 1 a la ${window.MESAS}`:'Escribe tu número de mesa');$('#omesa')&&$('#omesa').focus();return}
   btn.disabled=true;btn.textContent='Enviando…';
   const o={mesa:m,items:ks.map(i=>({id:i,name:byId[i].name,qty:cart[i],price:byId[i].price})),total:Math.round(IG.total()*100)/100,
     notas:(($('#onotas')||{}).value||'').trim().slice(0,300)};
   const key=JSON.stringify([m,o.items.map(i=>[i.id,i.qty]),o.notas]);
   if(!sending||sending.key!==key)sending={key,id:Store.newId()};
-  try{const r=await Store.order(sending.id,o);sending=null;notas='';mine.push(r.id);try{sessionStorage.setItem('igneo:mine',JSON.stringify(mine))}catch(e){}
+  try{const r=await Store.order(sending.id,o);sending=null;notas='';mine.push(r.id);try{sessionStorage.setItem(SK+'mine',JSON.stringify(mine))}catch(e){}
     ks.forEach(k=>delete cart[k]);$('#cnt').textContent='';
     IG.sheet(`<h2>¡Pedido enviado!</h2><p class="ok">Pedido <b>#${esc(r.codigo)}</b> · Mesa ${esc(r.mesa)} · <b>${eur(+r.total)}</b>. La cocina ya lo tiene.</p>${Math.abs(r.total-o.total)>.004?'<p class="fine">El precio de algún plato ha cambiado desde que abriste la carta. Este es el total correcto.</p>':''}<div id="myOrders"></div><button class="cta ghost" id="okclose">Seguir viendo la carta</button>${demoNote()}`);
     trackOrders(true);paintMine();
@@ -192,11 +195,11 @@ function closeTable(mesa){delete closeT[mesa];const t=tables(kdsRows).find(x=>x.
   Store.close(t.orders.map(o=>o.id)).catch(()=>IG.toast('No se ha podido cerrar la mesa. Revisa la conexión.'))}
 function tableQR(){
   staff.innerHTML=shell('Mesas','mesas')+`<section class="qrs"><h2>QR de las mesas</h2><p class="sub">Cada mesa tiene su QR. Al escanearlo, la carta ya sabe en qué mesa está el cliente y su pedido llega a cocina con ese número.</p>
-  <div class="row"><label class="inl">Número de mesas <input id="nmesas" type="number" min="1" max="60" value="${window.MESAS||12}"></label><button class="pill" id="qprint">Imprimir</button></div><div class="qgrid" id="qgrid"></div></section>`;
+  <div class="row"><label class="inl">Número de mesas <input id="nmesas" type="number" min="1" max="${window.MESAS}" value="${window.MESAS}"></label><button class="pill" id="qprint">Imprimir</button></div><p class="sub">¿Hay más mesas? Cambia el número en el panel, en «Funciones y mesas»: solo se puede pedir desde las que estén ahí.</p><div class="qgrid" id="qgrid"></div></section>`;
   qr();$('#nmesas').addEventListener('input',qr);
 }
 let qrLib=null;
-function qr(){const g=$('#qgrid');if(!g)return;const n=Math.max(1,Math.min(60,parseInt($('#nmesas').value,10)||1));
+function qr(){const g=$('#qgrid');if(!g)return;const n=Math.max(1,Math.min(window.MESAS,parseInt($('#nmesas').value,10)||1));
   const draw=()=>{g.innerHTML=Array.from({length:n},(_,i)=>{const q=qrcode(0,'M');q.addData(`${SHARE}#mesa-${i+1}`);q.make();return `<figure>${q.createSvgTag({cellSize:4,margin:2,scalable:true})}<figcaption>Mesa ${i+1}</figcaption></figure>`}).join('')};
   if(window.qrcode)return draw();
   if(!qrLib){qrLib=new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
