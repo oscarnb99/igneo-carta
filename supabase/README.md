@@ -23,13 +23,19 @@ Las migraciones de `migrations/` son la referencia de tablas, reglas de acceso y
 
 6. Supabase › SQL Editor: ejecutar `20261223000100_opciones_y_avisos.sql` **antes** de publicar la carta con opciones y avisos.
 
-Los pasos 1 a 5 se hicieron el 22/12/2026. No repetir ninguno suelto: si se repite la 2 o la 4, hay que repetir
+Los pasos 1 a 5 se hicieron el 22/12/2026 y el 6, el 23/12/2026. No repetir ninguno suelto: si se repite la 2 o la 4, hay que repetir
 después la 5 y la 6 (quedarían dos versiones de `crear_pedido` y no se podría pedir); si se repite la 5, la 6.
 
 Si se publica la carta antes del paso 1, no se podrá pedir hasta ejecutarlo.
 Recarga la pantalla de cocina después del paso 2.
 
 En un proyecto nuevo, añade después tu email a la tabla `admins` y cambia `config.js`.
+
+## Idiomas de la carta
+
+No necesitan migración: usan la columna `i18n` de `secciones` y `platos`, y `ajustes.i18n` del restaurante.
+Los textos fijos están en `idiomas.js`. Las traducciones de la demo, en `traducciones/brasa-y-sal.json`:
+se cargan desde el panel, en Idiomas › Pegar traducciones.
 
 ## Pruebas
 

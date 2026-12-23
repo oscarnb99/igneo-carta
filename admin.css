@@ -102,3 +102,6 @@ input.i:focus,select.i:focus,textarea.i:focus{outline:none;border-color:var(--ac
 .opr{display:grid;grid-template-columns:minmax(0,1fr) 90px auto 32px;gap:6px}
 @media (max-width:560px){.oph{grid-template-columns:minmax(0,1fr) 32px}.oph span{display:none}.opr{grid-template-columns:minmax(0,1fr) 80px 32px}.opr [data-oa]{grid-row:2;justify-self:start}}
 div.f>.h{display:block}.opg{background:none;border:1px solid #ffffff1f}
+
+.txg{margin:16px 0 0;font-size:15px}.tx{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:start;padding:8px 0;border-top:1px solid #ffffff14;font-size:14px}.tx span{white-space:pre-line;color:var(--mut)}.tx textarea{resize:vertical}
+@media (max-width:560px){.tx{grid-template-columns:minmax(0,1fr);gap:6px}}

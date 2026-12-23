@@ -19,6 +19,7 @@ const DEF={
   funciones:{pedidos:true,codigo_qr:false,llamar_camarero:false,pedir_cuenta:false,alergenos:true,musica:true},
   musica:'',
   mesas:12,
+  idiomas:{en:false,fr:false,de:false}, i18n:{},
   info:{horario:'',direccion:'',mapa:'',telefono:'',instagram:'',facebook:'',tiktok:'',web:''},
   aviso:{activo:false,texto:''},
   pie:'',

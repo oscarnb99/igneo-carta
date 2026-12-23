@@ -111,7 +111,7 @@ async function createRest(nombre,slug,estado,fromId,preset){
   return id}
 
 // ---------- one restaurant ----------
-const TABS=[['carta','Carta'],['diseno','Diseño'],['portada','Portada'],['info','Información'],['funciones','Funciones y mesas'],['legal','Datos legales'],['cuenta','Cuenta']];
+const TABS=[['carta','Carta'],['diseno','Diseño'],['portada','Portada'],['info','Información'],['funciones','Funciones y mesas'],['idiomas','Idiomas'],['legal','Datos legales'],['cuenta','Cuenta']];
 let dirty=false;
 async function load(id){
   const [r,s,p]=await Promise.all([sb.from('restaurantes').select('*').eq('id',id).single(),
@@ -129,7 +129,7 @@ function shell(){
    <aside class="pv"><div class="phone"><iframe id="pv" title="Vista previa de la carta" src="${cartaURL(E.R.slug)}&preview=1"></iframe></div><span class="muted small">Vista previa en directo</span></aside></div>
    <div class="savebar" id="sb"><span class="muted">Cambios sin guardar</span><button class="btn" id="sbx">Descartar</button><button class="btn pri" id="sbk">Guardar cambios</button></div>`;
   $('#pv').onload=pvSend;
-  $('#sbk').onclick=saveDraft;$('#sbx').onclick=()=>{E.draft=Brand.full(E.R.ajustes);setDirty(false);pvSend();body()};
+  $('#sbk').onclick=saveDraft;$('#sbx').onclick=()=>{E.edits=null;E.draft=Brand.full(E.R.ajustes);setDirty(false);pvSend();body()};
 }
 function paintTabs(){$('#tabs').innerHTML=TABS.map(([k,t])=>`<button class="${E.tab===k?'on':''}" data-tab="${k}">${t}</button>`).join('');
   $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(b)history.replaceState(null,'',`#r/${E.R.id}/${b.dataset.tab}`),E.tab=b.dataset.tab,paintTabs(),body()}}
@@ -138,7 +138,8 @@ function pvSend(){const w=pv();w&&w.postMessage({type:'ajustes',ajustes:E.draft}
 function pvReload(){const w=pv();w&&w.postMessage({type:'recargar'},location.origin)}
 function setDirty(v){dirty=v;$('#sb').classList.toggle('on',v)}
 async function saveDraft(){const b=$('#sbk');b.disabled=true;b.textContent='Guardando…';
-  try{chk(await sb.from('restaurantes').update({ajustes:E.draft,actualizado:new Date().toISOString()}).eq('id',E.R.id));E.R.ajustes=JSON.parse(JSON.stringify(E.draft));setDirty(false);toast('Guardado. La carta ya está actualizada.');pvReload()}
+  try{if(E.edits)await saveTexts();
+    chk(await sb.from('restaurantes').update({ajustes:E.draft,actualizado:new Date().toISOString()}).eq('id',E.R.id));E.R.ajustes=JSON.parse(JSON.stringify(E.draft));setDirty(false);toast('Guardado. La carta ya está actualizada.');pvReload()}
   catch(e){fail(e)}b.disabled=false;b.textContent='Guardar cambios'}
 // settings forms: any [data-k="a.b"] field edits the draft
 const getK=k=>k.split('.').reduce((o,x)=>o==null?o:o[x],E.draft);
@@ -151,8 +152,8 @@ document.addEventListener('input',e=>{const el=e.target.closest('#tb [data-k]');
   setK(el.dataset.k,el.type==='checkbox'?el.checked:el.hasAttribute('data-num')?(parseInt(el.value,10)||0):el.value)});
 document.addEventListener('change',e=>{const el=e.target.closest('#tb [data-k]');if(el&&el.type==='checkbox')setK(el.dataset.k,el.checked)});
 
-function body(){const t=$('#tb');$('#ed').classList.toggle('wide',false);
-  ({carta:tabCarta,diseno:tabDiseno,portada:tabPortada,info:tabInfo,funciones:tabFunciones,legal:tabLegal,cuenta:tabCuenta})[E.tab](t)}
+function body(){const t=$('#tb');t.oninput=t.onchange=t.onclick=null;$('#ed').classList.toggle('wide',false);
+  ({carta:tabCarta,diseno:tabDiseno,portada:tabPortada,info:tabInfo,funciones:tabFunciones,idiomas:tabIdiomas,legal:tabLegal,cuenta:tabCuenta})[E.tab](t)}
 
 // ---------- tab: the menu ----------
 const media=p=>Brand.media(p);
@@ -349,6 +350,50 @@ function tabInfo(t){t.oninput=t.onchange=t.onclick=null;
   <div class="card"><h2>Pie de la carta</h2>${F('pie','Texto del pie',{type:'area',rows:2,max:300})}</div>`}
 
 // ---------- tab: features and tables ----------
+// ---------- tab: languages ----------
+// every text the guest reads, in Spanish; translations are kept by their Spanish original, next to it
+const LNG={en:'Inglés',fr:'Francés',de:'Alemán'};
+const uniq=a=>[...new Set(a.filter(x=>typeof x==='string'&&x.trim()))];
+const txAj=a=>uniq([a.portada.etiqueta,a.portada.titulo,a.portada.texto,a.aviso.texto,a.pie,a.info.horario]);
+const txSec=s=>uniq([s.nombre,s.intro]);
+const txDish=d=>uniq([d.nombre,d.descripcion,d.racion,d.etiqueta,...(d.textos||[]).map(c=>c[1]),...(d.variantes||[]).flatMap(g=>[g.nombre,...(g.opciones||[]).map(o=>o.nombre)])]);
+function texts(){ // [title, [texts]] in menu order, each text once
+  const seen=new Set(),only=a=>a.filter(x=>!seen.has(x)&&seen.add(x));
+  return [['Portada e información',only(txAj(E.draft))],...E.secs.map(s=>[s.nombre,only([...txSec(s),...E.dishes.filter(d=>d.seccion_id===s.id).flatMap(txDish)])])].filter(g=>g[1].length)}
+function translations(){const m={};for(const l in LNG){m[l]={};[E.draft,...E.secs,...E.dishes].forEach(h=>{const x=(h.i18n||{})[l]||{};for(const k in x)if(x[k])m[l][k]=x[k]});Object.assign(m[l],(E.edits||{})[l])}return m}
+async function saveTexts(){const m=translations();
+  const make=ts=>{const o={};for(const l in LNG){const x={};ts.forEach(s=>{const v=(m[l][s]||'').trim();if(v)x[s]=v});if(Object.keys(x).length)o[l]=x}return o};
+  const flat=o=>JSON.stringify(Object.keys(o||{}).sort().map(l=>[l,Object.entries(o[l]).sort((a,b)=>a[0]<b[0]?-1:1)]));
+  const jobs=[...E.secs.map(s=>['secciones',s,make(txSec(s))]),...E.dishes.map(d=>['platos',d,make(txDish(d))])].filter(([t,h,n])=>flat(h.i18n)!==flat(n));
+  for(let i=0;i<jobs.length;i+=10)await Promise.all(jobs.slice(i,i+10).map(async([t,h,n])=>{chk(await sb.from(t).update({i18n:n}).eq('id',h.id));h.i18n=n}));
+  E.draft.i18n=make(txAj(E.draft));E.edits=null}
+function tabIdiomas(t){
+  const on=Object.keys(LNG).filter(l=>E.draft.idiomas[l]===true);if(!on.includes(E.lng))E.lng=on[0];const l=E.lng;
+  const m=translations(),gs=texts(),all=gs.flatMap(g=>g[1]),left=x=>all.filter(s=>!(m[x][s]||'').trim());
+  const shown=[];
+  t.innerHTML=`<div class="card"><h2>Idiomas de la carta</h2><p class="muted">El cliente ve la carta en el idioma de su móvil y puede cambiarlo. A cocina siempre le llega en español.</p>
+    ${Object.entries(LNG).map(([k,n])=>F('idiomas.'+k,n+(E.draft.idiomas[k]===true?` · ${left(k).length?'faltan '+left(k).length+' textos':'completo'}`:''),{type:'sw'})).join('')}
+    <p class="muted small" style="margin:0">Los botones y los alérgenos ya están traducidos. Lo que falte por traducir se ve en español.</p></div>
+  ${l?`<div class="card"><h2>Traducciones</h2>
+    <div class="chips">${on.map(k=>`<button class="chip${k===l?' on':''}" data-lng="${k}">${LNG[k]}</button>`).join('')}</div>
+    <p class="muted" style="margin:0">Para traducir de golpe: copia lo que falta, pégaselo a Claude y pega aquí su respuesta. Repasa los nombres de los platos antes de guardar.</p>
+    <div class="row"><button class="btn sm" id="txc">Copiar lo que falta</button><button class="btn sm" id="txp">Pegar traducciones</button>${sw('id="txf"',!!E.onlyLeft,'Ver solo lo que falta')}</div>
+    ${gs.map(([g,ts])=>{const v=ts.filter(s=>!E.onlyLeft||!(m[l][s]||'').trim());return v.length?`<h3 class="txg">${esc(g)}</h3>${v.map(s=>{shown.push(s);const rows=Math.min(4,Math.max(s.split('\n').length,Math.ceil(s.length/48)));return `<label class="tx"><span>${esc(s)}</span><textarea class="i" rows="${rows}" maxlength="600" lang="${l}" data-tx="${shown.length-1}">${esc(m[l][s]||'')}</textarea></label>`}).join('')}`:''}).join('')||'<p class="muted">Está todo traducido.</p>'}</div>`:''}`;
+  const put=(k,s,v)=>{E.edits=E.edits||{};(E.edits[k]=E.edits[k]||{})[s]=v;setDirty(true)};
+  t.oninput=e=>{if(e.target.dataset.tx!=null)put(l,shown[+e.target.dataset.tx],e.target.value)};
+  t.onchange=e=>{if(e.target.id==='txf')E.onlyLeft=e.target.checked;else if(!e.target.dataset.k)return;tabIdiomas(t)};
+  t.onclick=async e=>{
+    const c=e.target.closest('[data-lng]');if(c){E.lng=c.dataset.lng;return tabIdiomas(t)}
+    if(e.target.id==='txc'){const o={};on.forEach(k=>{const f=left(k);if(f.length)o[k]=Object.fromEntries(f.map(s=>[s,'']))});
+      if(!Object.keys(o).length)return toast('No falta nada por traducir');
+      const txt=`Traduce la carta de un restaurante español. Rellena cada valor vacío con la traducción de su clave al idioma indicado (${Object.keys(o).map(k=>k+': '+LNG[k].toLowerCase()).join(', ')}). Que suene natural en una carta, sin inventar ingredientes. Deja igual los nombres propios y los platos que se conocen por su nombre. Respeta los saltos de línea y los asteriscos. Responde solo con el JSON.\n\n${JSON.stringify(o,null,1)}`;
+      try{await navigator.clipboard.writeText(txt);toast('Copiado. Pégaselo a Claude')}catch(_){modal(`<h2>Copia este texto</h2><textarea class="i" rows="12" readonly>${esc(txt)}</textarea>`)}return}
+    if(e.target.id==='txp'){modal('<h2>Pegar traducciones</h2><p class="muted">Pega la respuesta completa. Podrás revisarla antes de guardar.</p><textarea class="i" id="txj" rows="12"></textarea><div class="row" style="justify-content:flex-end"><button class="btn" id="txn">Cancelar</button><button class="btn pri" id="txk">Usar</button></div>');
+      $('#txn').onclick=unmodal;$('#txk').onclick=()=>{const v=$('#txj').value;let o;try{o=JSON.parse(v.slice(v.indexOf('{'),v.lastIndexOf('}')+1))}catch(_){return toast('No se entiende el texto pegado. Tiene que ser el JSON completo.')}
+        const known=new Set(all);let n=0;for(const k in LNG)for(const s in (o[k]||{}))if(known.has(s)&&typeof o[k][s]==='string'&&o[k][s].trim()){put(k,s,o[k][s].trim());n++}
+        if(!n)return toast('No hay ninguna traducción que corresponda a esta carta');unmodal();tabIdiomas(t);toast(`${n} traducciones listas. Revísalas y guarda.`)}}
+  }}
+
 function tabFunciones(t){const D=E.draft;t.oninput=t.onchange=null;
   t.innerHTML=`<div class="card"><h2>Qué puede hacer el cliente</h2>
    ${F('funciones.pedidos','Pedir desde la mesa (envía el pedido a la pantalla de cocina)',{type:'sw'})}

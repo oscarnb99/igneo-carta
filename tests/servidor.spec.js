@@ -12,8 +12,8 @@ const RPC = {
   avisar: ['p_restaurante', 'p_mesa', 'p_tipo', 'p_codigo'],
   mis_pedidos: ['ids'], mi_acceso: [], limpiar: [],
 };
-const JSONB = ['p_items', 'p_marcas', 'ajustes', 'variantes', 'extras', 'textos'];
-const seguro = s => { if (!/^[a-z_, *]+$/.test(s)) throw new Error('nombre raro: ' + s); return s; };
+const JSONB = ['p_items', 'p_marcas', 'ajustes', 'variantes', 'extras', 'textos', 'i18n'];
+const seguro = s => { if (!/^[a-z0-9_, *]+$/.test(s)) throw new Error('nombre raro: ' + s); return s; };
 
 async function atender({ email, fn, args, q }) {
   try {
@@ -286,4 +286,78 @@ test('avisos: cada botón se activa en el panel, llega a cocina y se atiende', a
   await expect.poll(async () => (await bd.db.query('select atendido from avisos')).rows).toEqual([{ atendido: true }]);
   await c.waitForTimeout(1500);
   await expect(c.locator('.callrow')).toHaveCount(0);
+});
+
+test('idiomas: se traduce en el panel, el cliente pide en inglés y a cocina le llega en español', async ({ context, browser }) => {
+  await bd.db.query('update platos set variantes=$1 where id=$2', [JSON.stringify([{ id: 'g', nombre: 'Punto', tipo: 'una',
+    opciones: [{ id: 'poco', nombre: 'Poco hecho', precio: 0 }, { id: 'medio', nombre: 'Al punto', precio: 0 }] }]), ID.chuleton]);
+  const a = await panel(context, 'idiomas');
+  await a.locator('label.sw', { hasText: 'Inglés' }).click();
+  await a.locator('#txp').click();
+  await a.locator('#txj').fill('Aquí tienes:\n```json\n' + JSON.stringify({ en: { Bravas: 'Spicy potatoes', Chuletón: 'Rib steak', Punto: 'Cooking', 'Al punto': 'Medium', 'No está en la carta': 'x' } }) + '\n```');
+  await a.locator('#txk').click();
+  await expect(a.locator('#toast')).toContainText('4 traducciones');
+  await a.locator('.tx', { hasText: 'Brownie' }).locator('textarea').fill('Chocolate brownie');
+  await a.locator('#sbk').click();
+  await expect(a.locator('#toast')).toContainText('Guardado');
+  await a.close();
+
+  // un móvil en inglés abre la carta en inglés; lo que no está traducido sale en español
+  const p = await context.newPage();
+  await p.addInitScript(() => Object.defineProperty(navigator, 'languages', { get: () => ['en-GB'] }));
+  await p.goto('/?r=prueba#mesa-4');
+  await p.locator('#go').click();
+  await expect(p.locator('#mesaChip')).toHaveText('Table 4');
+  await expect(p.locator('#menu')).toContainText('Percebes');
+  // en la primera sección, la barra no esconde el botón de idioma
+  await p.locator('#menu').evaluate(e => e.scrollIntoView());
+  await expect(p.locator('#tabs .on')).toHaveCount(1);
+  await p.waitForTimeout(600);
+  await expect(p.locator('#langbtn')).toBeInViewport({ ratio: 1 });
+  await p.getByRole('button', { name: 'Add Spicy potatoes', exact: true }).click();
+  await p.getByRole('button', { name: 'Add Rib steak', exact: true }).click();
+  await p.locator('#optadd').click();
+  await expect(p.locator('#opterr')).toHaveText('Please choose: Cooking');
+  await p.getByText('Medium').click();
+  await p.locator('#optadd').click();
+  // cambia de idioma con el pedido a medias: no se pierde nada
+  await p.locator('#langbtn').click();
+  await p.locator('.langlist [data-lang="es"]').click();
+  await p.locator('#bag').click();
+  await expect(p.locator('#sheet')).toContainText('Tu pedido');
+  await expect(p.locator('.line')).toHaveCount(2);
+  await p.locator('#scrim').click({ position: { x: 5, y: 5 } });
+  await p.locator('#langbtn').click();
+  await p.locator('.langlist [data-lang="en"]').click();
+  await bd.db.exec(`update platos set agotado = true where id = '${ID.bravas}'`);
+  await p.locator('#bag').click();
+  await p.locator('#osend').click();
+  await expect(p.locator('#oerr')).toHaveText('Sold out: Spicy potatoes. Remove it from your order and send it again.');
+  await p.locator(`[data-q="${ID.bravas}"][data-n="-1"]`).click();
+  await p.locator('#osend').click();
+  await expect(p.locator('#sheet')).toContainText('Order sent!');
+  await expect(p.locator('#myOrders')).toContainText('Rib steak (Medium)');
+  expect((await pedidos())[0].items.map(i => [i.name, i.op])).toEqual([['Chuletón', ['Al punto']]]);
+
+  // si cambia el texto en español, la traducción antigua deja de usarse
+  await bd.db.exec(`update platos set nombre = 'Chuletón de buey' where id = '${ID.chuleton}'`);
+  await p.reload();
+  await expect(p.locator('#menu')).toContainText('Chuletón de buey');
+  await expect(p.locator('#menu')).not.toContainText('Rib steak');
+  const c = await cocinaDe(context); // la cocina, siempre en español
+  await expect(c.locator('.ln')).toContainText('Al punto');
+});
+
+test('todos los textos fijos de la carta están en todos los idiomas', async ({ page }) => {
+  const fs = require('fs');
+  const usados = ['app.js', 'boot.js', 'ops.js'].flatMap(f => [...fs.readFileSync(f, 'utf8').matchAll(/\bT\('([^']+)'/g)].map(m => m[1]));
+  usados.push(...[...fs.readFileSync('index.html', 'utf8').matchAll(/data-ta?="([^"]+)"/g)].map(m => m[1]));
+  // los avisos del servidor que puede ver un cliente
+  const sql = f => fs.readFileSync('supabase/migrations/' + f, 'utf8');
+  const servidor = [...(sql('20261222000200_pedidos_en_servidor.sql') + sql('20261223000100_opciones_y_avisos.sql')).matchAll(/raise exception '([^']+)'/g)]
+    .map(m => m[1].replace('%', '{x}')).filter(m => m !== 'Revisa el número de mesa.');
+  await page.goto('/');
+  const faltan = await page.evaluate(ts => ts.filter(t => !Idioma.D[t] || Idioma.D[t].length !== 4 || Idioma.D[t].some(x => !x)), [...usados, ...servidor, ...await page.evaluate(() => [...ALG, ...DIETAS].map(x => x[1]))]);
+  expect(faltan).toEqual([]);
+  expect(usados.length).toBeGreaterThan(50);
 });

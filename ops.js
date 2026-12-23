@@ -3,7 +3,7 @@
    priced by the server (supabase/migrations); without one they stay on this device (demo mode). */
 (()=>{
 const IG=window.IG;if(!IG)return;
-const {esc,eur,byId,cart}=IG;
+const {esc,eur,byId,cart}=IG,{T}=Idioma;
 const $=s=>document.querySelector(s);
 const SHARE=window.QR_BASE||location.href.split('#')[0];
 const RNAME=()=>((window.R.ajustes||{}).marca||{}).nombre||window.R.nombre;
@@ -82,14 +82,16 @@ function readTable(){const m=/^#mesa-(\d{1,3})(?:-([a-z0-9]{6,20}))?$/.exec(loca
   if(m){mesa=isTable(+m[1])?+m[1]:null;codigo=mesa&&m[2]||'';
     try{mesa?sessionStorage.setItem(SK+'mesa',mesa):sessionStorage.removeItem(SK+'mesa');sessionStorage.setItem(SK+'codigo',codigo)}catch(e){}}
   else{try{const s=+sessionStorage.getItem(SK+'mesa');if(isTable(s)){mesa=s;codigo=sessionStorage.getItem(SK+'codigo')||''}}catch(e){}}
-  const chip=$('#mesaChip');if(chip){chip.hidden=!mesa;chip.textContent=mesa?`Mesa ${mesa}`:''}}
+  const chip=$('#mesaChip');if(chip){chip.hidden=!mesa;paintChip()}}
+function paintChip(){const c=$('#mesaChip');if(c)c.textContent=mesa?`${T('Mesa')} ${mesa}`:''}
+addEventListener('idioma',paintChip);
 
 // an order's lines are served one by one from the kitchen screen: data.sv_<line> holds when
 const served=(o,i)=>+o['sv_'+i]>0;
 const allServed=o=>(o.items||[]).every((x,i)=>served(o,i));
-const estado=o=>allServed(o)?'Servido':(o.items||[]).some((x,i)=>served(o,i))?'Sirviéndose':'Recibido en cocina';
+const estado=o=>allServed(o)?T('Servido'):(o.items||[]).some((x,i)=>served(o,i))?T('Sirviéndose'):T('Recibido en cocina');
 const code=()=>Array.from({length:3},()=>'ACDEFGHJKMNPQRTUVWXY34679'[Math.floor(Math.random()*25)]).join('');
-const demoNote=()=>Store.mode!=='local'?'':'<p class="fine">Modo demostración: se guarda solo en este dispositivo. En el servicio real llega al restaurante al instante.</p>';
+const demoNote=()=>Store.mode!=='local'?'':`<p class="fine">${T('Modo demostración: se guarda solo en este dispositivo. En el servicio real llega al restaurante al instante.')}</p>`;
 let mine=[];try{mine=JSON.parse(sessionStorage.getItem(SK+'mine')||'[]')}catch(e){}
 let notas=''; // the kitchen notes survive changing quantities (guests write allergies there)
 document.addEventListener('input',e=>{if(e.target.id==='onotas')notas=e.target.value});
@@ -100,43 +102,50 @@ function trackOrders(again){if(ordersOn&&!again)return;ordersOn=true;const prev=
 
 // a dish's chosen options, under its name
 const opTxt=op=>(op||[]).length?`<small class="op">${esc(op.join(' · '))}</small>`:'';
+const scanTxt=t=>`<p class="mesafix">${T('Escanea el QR de tu mesa')}</p><p class="sub">${t}</p>`;
+const sendTxt=()=>T('Enviar a cocina')+(mesa?` · ${T('Mesa')} ${mesa}`:'');
 // ---------- customer: the order sheet ----------
 function bag(){
   trackOrders();
   const ks=Object.keys(cart);
-  IG.sheet(`<h2>Tu pedido</h2>
+  IG.sheet(`<h2>${T('Tu pedido')}</h2>
   <div id="myOrders"></div>
-  ${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(IG.line(i).name)}${opTxt(IG.line(i).op)}</div><div class="q"><button data-q="${esc(i)}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${esc(i)}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(IG.line(i).price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada. Toca + en cualquier plato.</p>'}
-  <div class="tot"><span>Total</span><span>${eur(IG.total())}</span></div>
-  ${ks.length&&needsQR()?'<p class="mesafix">Escanea el QR de tu mesa</p><p class="sub">Para enviar el pedido a cocina, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.</p>':ks.length?`<div class="fm">
-    ${mesa?`<div class="mesafix">Mesa <b>${mesa}</b></div>`:`<label>Número de mesa<input id="omesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Lo pone en tu mesa"></label>`}
-    <label><span>Notas para cocina <i class="opt">(opcional)</i></span><textarea id="onotas" rows="2" maxlength="300" placeholder="Sin cebolla, alergias, punto de la carne…">${esc(notas)}</textarea></label>
+  ${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(IG.line(i).name)}${opTxt(IG.line(i).op)}</div><div class="q"><button data-q="${esc(i)}" data-n="-1" aria-label="${T('Quitar uno')}">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${esc(i)}" data-n="1" aria-label="${T('Añadir uno')}">+</button></div><div class="pr">${eur(IG.line(i).price*cart[i])}</div></div>`).join(''):`<p style="color:var(--mut)">${T('Aún no has añadido nada. Toca + en cualquier plato.')}</p>`}
+  <div class="tot"><span>${T('Total')}</span><span>${eur(IG.total())}</span></div>
+  ${ks.length&&needsQR()?scanTxt(T('Para enviar el pedido a cocina, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.')):ks.length?`<div class="fm">
+    ${mesa?`<div class="mesafix">${T('Mesa')} <b>${mesa}</b></div>`:`<label>${T('Número de mesa')}<input id="omesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="${T('Lo pone en tu mesa')}"></label>`}
+    <label><span>${T('Notas para cocina')} <i class="opt">${T('(opcional)')}</i></span><textarea id="onotas" rows="2" maxlength="300" placeholder="${T('Sin cebolla, alergias, punto de la carne…')}">${esc(notas)}</textarea></label>
   </div>
-  <button class="cta" id="osend">Enviar a cocina${mesa?` · Mesa ${mesa}`:''}</button>${demoNote()}`:''}`);
+  <button class="cta" id="osend">${sendTxt()}</button>${demoNote()}`:''}`);
   paintMine();
 }
+// an order comes back in Spanish: show it in the guest's words
+const dishName=(es,id)=>{const d=byId[id]||IG.all.find(d=>d.es===es);return d&&d.name||es};
+function mineName(i){const d=byId[i.id],o=d?(d.variantes||[]).flatMap(g=>g.opciones||[]):[],op=(i.op||[]).map(n=>(o.find(x=>x.es===n)||{nombre:n}).nombre);
+  return dishName(i.name,i.id)+(op.length?` (${op.join(', ')})`:'')}
 function paintMine(){const box=$('#myOrders');if(!box)return;
   const rows=orders.filter(o=>mine.includes(o.id)&&o.estado!=='entregado');
-  box.innerHTML=rows.map(o=>`<div class="mine ${allServed(o)?'listo':(o.items||[]).some((x,i)=>served(o,i))?'preparando':'nuevo'}"><div><b>Pedido #${esc(o.codigo)}</b> · Mesa ${esc(o.mesa)}<br><span>${(o.items||[]).map((i,k)=>`<s${served(o,k)?' class="sv"':''}>${esc(i.qty)}× ${esc(i.name)}${(i.op||[]).length?` (${esc(i.op.join(', '))})`:''}</s>`).join(', ')}</span></div><em>${esc(estado(o))}</em></div>`).join('')}
+  box.innerHTML=rows.map(o=>`<div class="mine ${allServed(o)?'listo':(o.items||[]).some((x,i)=>served(o,i))?'preparando':'nuevo'}"><div><b>${T('Pedido')} #${esc(o.codigo)}</b> · ${T('Mesa')} ${esc(o.mesa)}<br><span>${(o.items||[]).map((i,k)=>`<s${served(o,k)?' class="sv"':''}>${esc(i.qty)}× ${esc(mineName(i))}</s>`).join(', ')}</span></div><em>${esc(estado(o))}</em></div>`).join('')}
+const tableMsg=m=>m?T('Revisa el número: las mesas van de la 1 a la {n}',{n:window.MESAS}):T('Escribe tu número de mesa');
 let sending=null; // {key,id}: a retry of the same order keeps its id, so it can't be placed twice
 async function sendOrder(btn){
   const ks=Object.keys(cart);if(!ks.length)return;
   const m=mesa||parseInt(($('#omesa')||{}).value,10);
-  if(!isTable(m)){IG.toast(m?`Revisa el número: las mesas van de la 1 a la ${window.MESAS}`:'Escribe tu número de mesa');$('#omesa')&&$('#omesa').focus();return}
-  btn.disabled=true;btn.textContent='Enviando…';
-  const o={mesa:m,items:ks.map(k=>{const l=IG.line(k);return {id:l.id,ids:l.ids,name:l.name,qty:cart[k],price:l.price,...(l.op.length?{op:l.op}:{})}}),total:Math.round(IG.total()*100)/100,
+  if(!isTable(m)){IG.toast(tableMsg(m));$('#omesa')&&$('#omesa').focus();return}
+  btn.disabled=true;btn.textContent=T('Enviando…');
+  const o={mesa:m,items:ks.map(k=>{const l=IG.line(k);return {id:l.id,ids:l.ids,name:l.es,qty:cart[k],price:l.price,...(l.op.length?{op:l.opEs}:{})}}),total:Math.round(IG.total()*100)/100,
     notas:(($('#onotas')||{}).value||'').trim().slice(0,300)};
   if(Store.mode==='supa'&&mesa&&codigo)o.codigoQR=codigo;
   const key=JSON.stringify([m,o.items.map(i=>[i.id,i.ids,i.qty]),o.notas]);
   if(!sending||sending.key!==key)sending={key,id:Store.newId()};
   try{const r=await Store.order(sending.id,o);sending=null;notas='';mine.push(r.id);try{sessionStorage.setItem(SK+'mine',JSON.stringify(mine))}catch(e){}
     ks.forEach(k=>delete cart[k]);$('#cnt').textContent='';
-    IG.sheet(`<h2>¡Pedido enviado!</h2><p class="ok">Pedido <b>#${esc(r.codigo)}</b> · Mesa ${esc(r.mesa)} · <b>${eur(+r.total)}</b>. La cocina ya lo tiene.</p>${Math.abs(r.total-o.total)>.004?'<p class="fine">El precio de algún plato ha cambiado desde que abriste la carta. Este es el total correcto.</p>':''}<div id="myOrders"></div><button class="cta ghost" id="okclose">Seguir viendo la carta</button>${demoNote()}`);
+    IG.sheet(`<h2>${T('¡Pedido enviado!')}</h2><p class="ok">${T('Pedido')} <b>#${esc(r.codigo)}</b> · ${T('Mesa')} ${esc(r.mesa)} · <b>${eur(+r.total)}</b>. ${T('La cocina ya lo tiene.')}</p>${Math.abs(r.total-o.total)>.004?`<p class="fine">${T('El precio de algún plato ha cambiado desde que abriste la carta. Este es el total correcto.')}</p>`:''}<div id="myOrders"></div><button class="cta ghost" id="okclose">${T('Seguir viendo la carta')}</button>${demoNote()}`);
     trackOrders(true);paintMine();
-  }catch(e){btn.disabled=false;btn.textContent='Enviar a cocina'+(mesa?` · Mesa ${mesa}`:'');
+  }catch(e){btn.disabled=false;btn.textContent=sendTxt();
     // P0001: the server explains why (sold out, too many orders…)
     let p=$('#oerr');if(!p){p=document.createElement('p');p.id='oerr';p.className='oerr';p.setAttribute('role','alert');btn.before(p)}
-    p.textContent=e.code==='P0001'?e.message:'No se ha podido enviar. Comprueba la conexión e inténtalo otra vez.'}
+    p.textContent=e.code==='P0001'?Idioma.server(e.message,n=>dishName(n)):T('No se ha podido enviar. Comprueba la conexión e inténtalo otra vez.')}
 }
 
 // ---------- customer: call the waiter, ask for the bill (each one optional per restaurant) ----------
@@ -144,14 +153,14 @@ const CALLS={camarero:['llamar_camarero','Llamar al camarero','Llama al camarero
 const called={}; // when this phone last sent each call: the button rests for a minute
 function callSheet(){
   const on=Object.entries(CALLS).filter(([k,c])=>(window.FEAT||{})[c[0]]);
-  IG.sheet(`<h2>Avisar al personal</h2>${needsQR()?'<p class="mesafix">Escanea el QR de tu mesa</p><p class="sub">Para avisar, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.</p>':
-  `<div class="fm">${mesa?`<div class="mesafix">Mesa <b>${mesa}</b></div>`:'<label>Número de mesa<input id="cmesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Lo pone en tu mesa"></label>'}</div>
-  ${on.map(([k,c])=>Date.now()-(called[k]||0)<60000?`<p class="sent">✓ ${k==='cuenta'?'Cuenta pedida':'Camarero avisado'}. Ahora van a tu mesa.</p>`:`<button class="cta call" data-call="${k}">${c[1]}</button>`).join('')}`}<p class="oerr" id="cerr" role="alert"></p>`)}
+  IG.sheet(`<h2>${T('Avisar al personal')}</h2>${needsQR()?scanTxt(T('Para avisar, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.')):
+  `<div class="fm">${mesa?`<div class="mesafix">${T('Mesa')} <b>${mesa}</b></div>`:`<label>${T('Número de mesa')}<input id="cmesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="${T('Lo pone en tu mesa')}"></label>`}</div>
+  ${on.map(([k,c])=>Date.now()-(called[k]||0)<60000?`<p class="sent">✓ ${k==='cuenta'?T('Cuenta pedida. Ahora van a tu mesa.'):T('Camarero avisado. Ahora van a tu mesa.')}</p>`:`<button class="cta call" data-call="${k}">${T(c[1])}</button>`).join('')}`}<p class="oerr" id="cerr" role="alert"></p>`)}
 async function sendCall(btn){const k=btn.dataset.call,m=mesa||parseInt(($('#cmesa')||{}).value,10);
-  if(!isTable(m)){$('#cerr').textContent=m?`Revisa el número: las mesas van de la 1 a la ${window.MESAS}`:'Escribe tu número de mesa';return}
+  if(!isTable(m)){$('#cerr').textContent=tableMsg(m);return}
   btn.disabled=true;
   try{await Store.call(m,k,mesa&&codigo);called[k]=Date.now();if(btn.isConnected)callSheet()}
-  catch(e){btn.disabled=false;const p=$('#cerr');if(p)p.textContent=e.code==='P0001'?e.message:'No se ha podido avisar. Comprueba la conexión e inténtalo otra vez.'}}
+  catch(e){btn.disabled=false;const p=$('#cerr');if(p)p.textContent=e.code==='P0001'?Idioma.server(e.message):T('No se ha podido avisar. Comprueba la conexión e inténtalo otra vez.')}}
 
 document.addEventListener('click',e=>{
   if(e.target.closest('#call')){callSheet();return}

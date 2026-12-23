@@ -14,5 +14,5 @@ cv.addEventListener('touchend',()=>{cv.classList.remove('drag');if(dy<-50)lift()
 cv.addEventListener('wheel',e=>{e.preventDefault();if(e.deltaY>8)lift()},{passive:false});
 let my=null;cv.addEventListener('mousedown',e=>{my=e.clientY});addEventListener('mouseup',e=>{if(my!=null&&e.clientY-my<-40)lift();my=null});
 document.getElementById('go').addEventListener('click',lift);
-addEventListener('keydown',e=>{if(!done&&['ArrowDown','ArrowUp',' ','Enter','PageDown'].includes(e.key)){e.preventDefault();lift()}});
+addEventListener('keydown',e=>{if(!done&&!(e.target.closest&&e.target.closest('.langs'))&&['ArrowDown','ArrowUp',' ','Enter','PageDown'].includes(e.key)){e.preventDefault();lift()}});
 })();
