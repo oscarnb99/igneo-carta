@@ -15,6 +15,8 @@ window.supabase = { createClient() {
       eq: (c, v) => { q.donde.push([c, v]); return b; },
       order: (c, o = {}) => { q.orden = [c, o.ascending !== false]; return b; },
       limit: n => { q.limite = n; return b; },
+      update: v => { q.cambios = v; return b; },
+      single: () => { q.uno = true; return b; },
       maybeSingle: () => { q.uno = true; return b; },
       then: (ok, mal) => llamar({ q }).then(ok, mal),
     };

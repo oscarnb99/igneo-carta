@@ -28,7 +28,7 @@ const Store=(()=>{
   // send an order. The server only takes which dishes and how many: it sets names, prices, total, code and time.
   // Sending the same id again returns the order already placed instead of a second one.
   async function order(id,o){await ready;
-    if(sb)return chk(await sb.rpc('crear_pedido',{p_id:id,p_restaurante:R.id,p_mesa:o.mesa,p_items:o.items.map(i=>({id:i.id,qty:i.qty})),p_notas:o.notas,...(o.codigoQR?{p_codigo:o.codigoQR}:{})}));
+    if(sb)return chk(await sb.rpc('crear_pedido',{p_id:id,p_restaurante:R.id,p_mesa:o.mesa,p_items:o.items.map(i=>({id:i.id,qty:i.qty,...(i.ids.length?{op:i.ids}:{})})),p_notas:o.notas,...(o.codigoQR?{p_codigo:o.codigoQR}:{})}));
     const all=lget('pedidos');all[id]=all[id]||{...o,codigo:code(),estado:'nuevo',creado:Date.now()};lset('pedidos',all);emit('pedidos');return {id,...all[id]}}
   // kitchen: mark lines served or not ({order id: [line, …]}), and close orders with everything served
   async function serve(marks,on){await ready;
@@ -40,8 +40,16 @@ const Store=(()=>{
   // the secret code in each table's QR ({table: code}); the demo has none
   const codes=async()=>{await ready;return sb?chk(await sb.rpc('codigos_mesas',{p_restaurante:R.id})):{}};
   const newCode=async m=>chk(await sb.rpc('cambiar_codigo',{p_restaurante:R.id,p_mesa:m}));
+  // calls from the tables ("camarero", "cuenta"): at most one of each kind per table
+  async function call(m,tipo,cod){await ready;
+    if(sb){chk(await sb.rpc('avisar',{p_restaurante:R.id,p_mesa:m,p_tipo:tipo,...(cod?{p_codigo:cod}:{})}));return}
+    const all=lget('avisos'),k=m+'-'+tipo;if(!all[k]||all[k].atendido)all[k]={mesa:m,tipo,creado:Date.now(),atendido:false};lset('avisos',all);emit('avisos')}
+  async function attend(m,tipo){await ready;
+    if(sb){chk(await sb.from('avisos').update({atendido:true}).eq('restaurante_id',R.id).eq('mesa',m).eq('tipo',tipo));return}
+    const all=lget('avisos'),k=m+'-'+tipo;if(all[k])all[k].atendido=true;lset('avisos',all);emit('avisos')}
+  const callRows=async()=>chk(await sb.from('avisos').select('mesa,tipo,creado,atendido').eq('restaurante_id',R.id).limit(600));
   function sbWatch(c,cb,onErr){let t=0,live=true;
-    const pull=()=>sbRows(c).then(r=>{if(live)cb(r)},e=>{if(live&&onErr)onErr(e)});
+    const pull=()=>(c==='avisos'?callRows():sbRows(c)).then(r=>{if(live)cb(r)},e=>{if(live&&onErr)onErr(e)});
     const ch=sb.channel('t-'+c+'-'+uid()).on('postgres_changes',{event:'*',schema:'public',table:c,filter:`restaurante_id=eq.${R.id}`},()=>{clearTimeout(t);t=setTimeout(pull,250)}).subscribe();
     const poll=setInterval(pull,30000);pull();
     return ()=>{live=false;clearInterval(poll);sb.removeChannel(ch)}}
@@ -60,7 +68,7 @@ const Store=(()=>{
   const signOut=async()=>{await ready;await sb.auth.signOut();session=null;acc=null};
   const onAuth=f=>authL.push(f);
   const clean=async()=>{if(sb&&session)try{await sb.rpc('limpiar')}catch(e){}};
-  return {ready,newId,codes,newCode,order,serve,close,watch,mine,access,signIn,signOut,onAuth,clean,get mode(){return mode},get session(){return session}};
+  return {ready,newId,codes,newCode,call,attend,order,serve,close,watch,mine,access,signIn,signOut,onAuth,clean,get mode(){return mode},get session(){return session}};
 })();
 
 // ---------- table from the QR (#mesa-7-<secret code>, or just #mesa-7) ----------
@@ -90,13 +98,15 @@ let ordersStop=null;
 function trackOrders(again){if(ordersOn&&!again)return;ordersOn=true;const prev=ordersStop;ordersStop=null;Promise.resolve(prev).then(f=>f&&f());
   ordersStop=Store.mine(mine,rows=>{orders=rows;if($('#sheet').classList.contains('open')&&$('#myOrders'))paintMine()})}
 
+// a dish's chosen options, under its name
+const opTxt=op=>(op||[]).length?`<small class="op">${esc(op.join(' · '))}</small>`:'';
 // ---------- customer: the order sheet ----------
 function bag(){
   trackOrders();
   const ks=Object.keys(cart);
   IG.sheet(`<h2>Tu pedido</h2>
   <div id="myOrders"></div>
-  ${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(byId[i].name)}</div><div class="q"><button data-q="${i}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${i}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(byId[i].price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada. Toca + en cualquier plato.</p>'}
+  ${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(IG.line(i).name)}${opTxt(IG.line(i).op)}</div><div class="q"><button data-q="${esc(i)}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${esc(i)}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(IG.line(i).price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada. Toca + en cualquier plato.</p>'}
   <div class="tot"><span>Total</span><span>${eur(IG.total())}</span></div>
   ${ks.length&&needsQR()?'<p class="mesafix">Escanea el QR de tu mesa</p><p class="sub">Para enviar el pedido a cocina, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.</p>':ks.length?`<div class="fm">
     ${mesa?`<div class="mesafix">Mesa <b>${mesa}</b></div>`:`<label>Número de mesa<input id="omesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Lo pone en tu mesa"></label>`}
@@ -107,17 +117,17 @@ function bag(){
 }
 function paintMine(){const box=$('#myOrders');if(!box)return;
   const rows=orders.filter(o=>mine.includes(o.id)&&o.estado!=='entregado');
-  box.innerHTML=rows.map(o=>`<div class="mine ${allServed(o)?'listo':(o.items||[]).some((x,i)=>served(o,i))?'preparando':'nuevo'}"><div><b>Pedido #${esc(o.codigo)}</b> · Mesa ${esc(o.mesa)}<br><span>${(o.items||[]).map((i,k)=>`<s${served(o,k)?' class="sv"':''}>${esc(i.qty)}× ${esc(i.name)}</s>`).join(', ')}</span></div><em>${esc(estado(o))}</em></div>`).join('')}
+  box.innerHTML=rows.map(o=>`<div class="mine ${allServed(o)?'listo':(o.items||[]).some((x,i)=>served(o,i))?'preparando':'nuevo'}"><div><b>Pedido #${esc(o.codigo)}</b> · Mesa ${esc(o.mesa)}<br><span>${(o.items||[]).map((i,k)=>`<s${served(o,k)?' class="sv"':''}>${esc(i.qty)}× ${esc(i.name)}${(i.op||[]).length?` (${esc(i.op.join(', '))})`:''}</s>`).join(', ')}</span></div><em>${esc(estado(o))}</em></div>`).join('')}
 let sending=null; // {key,id}: a retry of the same order keeps its id, so it can't be placed twice
 async function sendOrder(btn){
   const ks=Object.keys(cart);if(!ks.length)return;
   const m=mesa||parseInt(($('#omesa')||{}).value,10);
   if(!isTable(m)){IG.toast(m?`Revisa el número: las mesas van de la 1 a la ${window.MESAS}`:'Escribe tu número de mesa');$('#omesa')&&$('#omesa').focus();return}
   btn.disabled=true;btn.textContent='Enviando…';
-  const o={mesa:m,items:ks.map(i=>({id:i,name:byId[i].name,qty:cart[i],price:byId[i].price})),total:Math.round(IG.total()*100)/100,
+  const o={mesa:m,items:ks.map(k=>{const l=IG.line(k);return {id:l.id,ids:l.ids,name:l.name,qty:cart[k],price:l.price,...(l.op.length?{op:l.op}:{})}}),total:Math.round(IG.total()*100)/100,
     notas:(($('#onotas')||{}).value||'').trim().slice(0,300)};
   if(Store.mode==='supa'&&mesa&&codigo)o.codigoQR=codigo;
-  const key=JSON.stringify([m,o.items.map(i=>[i.id,i.qty]),o.notas]);
+  const key=JSON.stringify([m,o.items.map(i=>[i.id,i.ids,i.qty]),o.notas]);
   if(!sending||sending.key!==key)sending={key,id:Store.newId()};
   try{const r=await Store.order(sending.id,o);sending=null;notas='';mine.push(r.id);try{sessionStorage.setItem(SK+'mine',JSON.stringify(mine))}catch(e){}
     ks.forEach(k=>delete cart[k]);$('#cnt').textContent='';
@@ -129,7 +139,23 @@ async function sendOrder(btn){
     p.textContent=e.code==='P0001'?e.message:'No se ha podido enviar. Comprueba la conexión e inténtalo otra vez.'}
 }
 
+// ---------- customer: call the waiter, ask for the bill (each one optional per restaurant) ----------
+const CALLS={camarero:['llamar_camarero','Llamar al camarero','Llama al camarero'],cuenta:['pedir_cuenta','Pedir la cuenta','Pide la cuenta']};
+const called={}; // when this phone last sent each call: the button rests for a minute
+function callSheet(){
+  const on=Object.entries(CALLS).filter(([k,c])=>(window.FEAT||{})[c[0]]);
+  IG.sheet(`<h2>Avisar al personal</h2>${needsQR()?'<p class="mesafix">Escanea el QR de tu mesa</p><p class="sub">Para avisar, abre la carta con la cámara del móvil desde el QR que hay en tu mesa.</p>':
+  `<div class="fm">${mesa?`<div class="mesafix">Mesa <b>${mesa}</b></div>`:'<label>Número de mesa<input id="cmesa" inputmode="numeric" pattern="[0-9]*" maxlength="3" placeholder="Lo pone en tu mesa"></label>'}</div>
+  ${on.map(([k,c])=>Date.now()-(called[k]||0)<60000?`<p class="sent">✓ ${k==='cuenta'?'Cuenta pedida':'Camarero avisado'}. Ahora van a tu mesa.</p>`:`<button class="cta call" data-call="${k}">${c[1]}</button>`).join('')}`}<p class="oerr" id="cerr" role="alert"></p>`)}
+async function sendCall(btn){const k=btn.dataset.call,m=mesa||parseInt(($('#cmesa')||{}).value,10);
+  if(!isTable(m)){$('#cerr').textContent=m?`Revisa el número: las mesas van de la 1 a la ${window.MESAS}`:'Escribe tu número de mesa';return}
+  btn.disabled=true;
+  try{await Store.call(m,k,mesa&&codigo);called[k]=Date.now();if(btn.isConnected)callSheet()}
+  catch(e){btn.disabled=false;const p=$('#cerr');if(p)p.textContent=e.code==='P0001'?e.message:'No se ha podido avisar. Comprueba la conexión e inténtalo otra vez.'}}
+
 document.addEventListener('click',e=>{
+  if(e.target.closest('#call')){callSheet();return}
+  const cb=e.target.closest('[data-call]');if(cb){sendCall(cb);return}
   if(e.target.closest('#osend')){sendOrder(e.target.closest('#osend'));return}
   if(e.target.closest('#okclose')){IG.unsheet();return}
 });
@@ -144,14 +170,21 @@ function shell(title,active){
   return `<div class="st-top"><div class="logo">${LOGO()}</div><h1>${title}</h1>${badge}<span class="sp"></span>
   <nav class="st-nav"><a href="#cocina" class="${active==='cocina'?'on':''}">Cocina</a><a href="#mesas" class="${active==='mesas'?'on':''}">Mesas</a><a href="#carta">Ver carta</a>${Store.session?'<button class="pill" id="logout">Salir</button>':''}</nav></div>`}
 function kitchen(){
-  staff.innerHTML=shell('Cocina','cocina')+`<div class="st-bar"><button class="pill" id="alerts">${alerts?'Avisos activados':'Activar avisos sonoros'}</button><span class="hint">Toca un plato cuando salga. Cuando todo esté servido, la mesa desaparece sola.</span><span class="clock" id="clock"></span></div><div class="kds" id="kds"><p class="empty">Cargando pedidos…</p></div>`;
+  staff.innerHTML=shell('Cocina','cocina')+`<div class="st-bar"><button class="pill" id="alerts">${alerts?'Avisos activados':'Activar avisos sonoros'}</button><span class="hint">Toca un plato cuando salga. Cuando todo esté servido, la mesa desaparece sola.</span><span class="clock" id="clock"></span></div><div class="calls" id="calls"></div><div class="kds" id="kds"><p class="empty">Cargando pedidos…</p></div>`;
   const T=setTimeout(()=>{const k=$('#kds');if(k&&/Cargando/.test(k.textContent))k.innerHTML='<p class="empty">No se pueden cargar los pedidos todavía.</p>'},10000);
   Store.watch('pedidos',rows=>{clearTimeout(T);
     const ids=new Set(rows.map(r=>r.id));if(seen){rows.forEach(r=>{if(!seen.has(r.id)&&r.estado!=='entregado')beep()})}seen=ids;
     paintKds(rows)},e=>{clearTimeout(T);$('#kds').innerHTML='<p class="empty">Los pedidos no están disponibles en esta vista.</p>'}).then(u=>u&&stop.push(u));
+  let seenC=null;
+  Store.watch('avisos',rows=>{callRows=rows.filter(a=>!a.atendido&&Date.now()-a.creado<12*60*MIN).sort((a,b)=>a.creado-b.creado);
+    const ids=new Set(callRows.map(callId));if(seenC&&[...ids].some(i=>!seenC.has(i)))beep();seenC=ids;paintCalls()},()=>{}).then(u=>u&&stop.push(u));
   tickT=setInterval(()=>{const c=$('#clock');if(c)c.textContent=new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});document.querySelectorAll('[data-since]').forEach(el=>{const m=mins(+el.dataset.since);el.textContent=m?`${m} min`:'ahora';el.classList.toggle('late',m>=20)});
     document.querySelectorAll('.rd.fresh').forEach(el=>{if(Date.now()-(+el.dataset.at)>FRESH)el.classList.remove('fresh')})},1000);
 }
+// calls from the tables, above the orders: one tap when someone goes
+let callRows=[];const callId=a=>a.mesa+'-'+a.tipo+'-'+a.creado;
+function paintCalls(){const c=$('#calls');if(!c)return;
+  c.innerHTML=callRows.map(a=>`<div class="callrow ${esc(a.tipo)}"><b>Mesa ${esc(a.mesa)}</b><span>${CALLS[a.tipo]?CALLS[a.tipo][2]:''}</span><em class="since" data-since="${+a.creado}">${mins(a.creado)?mins(a.creado)+' min':'ahora'}</em><button class="pill" data-attend="${esc(a.mesa)}:${esc(a.tipo)}">Atendido</button></div>`).join('')}
 // ---- the kitchen works by table: every phone at a table sends its own order, and the
 // screen adds them up. Orders that arrive within a few minutes of each other (and before
 // anything has been served) form one round; later ones show apart as "Más pedido".
@@ -169,7 +202,7 @@ function tables(rows){
     // the same guests already had a round served and cleared: this is more of theirs, too
     const before=rows.some(x=>String(x.mesa)===mesa&&x.estado==='entregado'&&+x.entregado&&rounds[0].start-x.entregado<SAME_GUESTS&&+x.creado<rounds[0].start);
     rounds.forEach((r,k)=>{r.more=k>0||before;const L={};
-      r.orders.forEach(o=>(o.items||[]).forEach((it,i)=>{const key=(it.id||'')+'|'+it.name;const l=L[key]=L[key]||{name:it.name,qty:0,done:0,parts:[]};
+      r.orders.forEach(o=>(o.items||[]).forEach((it,i)=>{const key=(it.id||'')+'|'+it.name+'|'+(it.op||[]).join('|');const l=L[key]=L[key]||{name:it.name,op:it.op,qty:0,done:0,parts:[]};
         l.qty+=lineQty(it);if(served(o,i))l.done+=lineQty(it);l.parts.push(o.id+':'+i)}));
       r.lines=Object.values(L);r.left=r.lines.filter(l=>l.done<l.qty).length;r.notes=r.orders.filter(o=>o.notas).map(o=>o.notas)});
     return {mesa,rounds,orders:list,start:rounds[0].start,done:rounds.every(r=>!r.left)}}).sort((a,b)=>a.start-b.start)}
@@ -186,7 +219,7 @@ function paintKds(rows){kdsRows=rows;const k=$('#kds');if(!k)return;
     ${t.rounds.map(r=>!r.left&&!t.done?`<div class="rd ok"><h3>${r.more?'Más pedido':'Pedido'} · ${hhmm(r.start)}</h3><span>Servido ✓</span></div>`:
       `<section class="rd${r.more?' more':''}${now-r.orders[r.orders.length-1].creado<FRESH&&!t.done?' fresh':''}" data-at="${+r.orders[r.orders.length-1].creado}">
       <h3>${r.more?'Más pedido':'Pedido'} · ${hhmm(r.start)}${r.orders.length>1?` · ${r.orders.length} móviles`:''}<i>Nuevo</i></h3>
-      <ul>${r.lines.map(l=>`<li><button class="ln${l.done>=l.qty?' sv':''}" data-ln="${esc(l.parts.join(','))}"><span class="bx" aria-hidden="true"></span><b>${l.qty}×</b><span class="nm">${esc(l.name)}</span>${l.done&&l.done<l.qty?`<em>${l.done} de ${l.qty}</em>`:''}</button></li>`).join('')}</ul>
+      <ul>${r.lines.map(l=>`<li><button class="ln${l.done>=l.qty?' sv':''}" data-ln="${esc(l.parts.join(','))}"><span class="bx" aria-hidden="true"></span><b>${l.qty}×</b><span class="nm">${esc(l.name)}${opTxt(l.op)}</span>${l.done&&l.done<l.qty?`<em>${l.done} de ${l.qty}</em>`:''}</button></li>`).join('')}</ul>
       ${r.notes.map(n=>`<p class="nt">${esc(n)}</p>`).join('')}</section>`).join('')}
     ${t.done?`<div class="fin"><span>✓ Mesa servida</span><button class="pill" data-undo="${esc(t.mesa)}">Deshacer</button></div>`:`<button class="allsv" data-all="${esc(t.mesa)}">Todo servido</button>`}
   </article>`).join(''):'<p class="none">No hay mesas esperando. Los pedidos aparecen aquí en cuanto los envían.</p>';
@@ -217,6 +250,9 @@ function qr(){const g=$('#qgrid');if(!g||!qrCodes)return;const n=Math.max(1,Math
 staff.addEventListener('click',e=>{
   if(e.target.closest('#alerts')){alerts=true;beep();e.target.closest('#alerts').textContent='Avisos activados';return}
   if(e.target.closest('#qprint')){window.print();return}
+  const at=e.target.closest('[data-attend]');if(at){const [m,tipo]=at.dataset.attend.split(':');
+    callRows=callRows.filter(a=>!(String(a.mesa)===m&&a.tipo===tipo));paintCalls();
+    Store.attend(+m,tipo).catch(()=>IG.toast('No se ha podido guardar. Revisa la conexión.'));return}
   const nc=e.target.closest('[data-newcode]');if(nc){const m=+nc.dataset.newcode;
     if(!confirm(`¿Cambiar el código de la mesa ${m}? El QR que tiene ahora dejará de servir y tendrás que imprimir el nuevo.`))return;
     nc.disabled=true;Store.newCode(m).then(c=>{qrCodes[m]=c;qr();IG.toast(`Mesa ${m}: imprime el QR nuevo`)},()=>{nc.disabled=false;IG.toast('No se ha podido cambiar. Revisa la conexión.')});return}

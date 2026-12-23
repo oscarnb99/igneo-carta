@@ -243,3 +243,17 @@ footer .legal button{color:var(--ink);font:600 13px var(--fb);text-decoration:un
 
 /* the cover and the full-screen spot sit on video: always light text, whatever the palette */
 .cover,.fs{color:#fff}
+
+.op{display:block;color:var(--mut);font-size:13px;font-weight:400;line-height:1.35}.ln .op{color:var(--warn2);font-size:15px;font-weight:600}
+.og{border:0;padding:0;margin:14px 0 0}.og legend{font-weight:700;padding:0;margin:0 0 4px}.og legend i{font:500 12px var(--fb);color:var(--mut);margin-left:6px}
+.oo{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 0;border-bottom:1px solid var(--line);cursor:pointer}.oo input{flex:none;width:22px;height:22px;margin:0;accent-color:var(--fire)}
+.oo span{flex:1}.oo small{display:block;font-size:11px;color:var(--mut)}.oo small.warn{color:var(--fire2);font-weight:600}.oo em{font-style:normal;white-space:nowrap;color:var(--mut);font-size:14px}
+#opts .oerr{min-height:20px;margin:12px 0 6px}
+.cta.call{margin:0 0 10px}.sent{color:var(--ok);font-weight:600;margin:0 0 10px;padding:14px 0}
+.calls{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}.calls:not(:empty){margin:0 0 14px}
+.callrow{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:12px;background:color-mix(in srgb,var(--warn) 16%,var(--card));border-left:5px solid var(--warn)}
+.callrow.cuenta{background:color-mix(in srgb,var(--ok) 14%,var(--card));border-left-color:var(--ok)}
+.callrow b{font:24px/1 var(--fh);font-weight:400;white-space:nowrap}.callrow span{flex:1;font-size:14px}.callrow .since{font-style:normal;font-size:13px;white-space:nowrap}
+/* softer accent and warning, readable as text on any palette */
+:root{--fire2:color-mix(in srgb,var(--fire) 72%,var(--ink));--warn2:var(--warn)}
+@media (max-width:560px){.st-bar{flex-wrap:wrap}.st-bar .hint{order:3;flex-basis:100%}}

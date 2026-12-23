@@ -16,7 +16,7 @@ const DEF={
   marca:{nombre:'',logo:'',punto:true,og_titulo:'',og_texto:''},
   paleta:PRESETS.brasa.paleta, tipos:PRESETS.brasa.tipos,
   portada:{activa:true,etiqueta:'Experiencia inmersiva',titulo:'Vive\nlos platos\n*antes de*\n*probarlos.*',texto:'',videos:[]},
-  funciones:{pedidos:true,codigo_qr:false,alergenos:true,musica:true},
+  funciones:{pedidos:true,codigo_qr:false,llamar_camarero:false,pedir_cuenta:false,alergenos:true,musica:true},
   musica:'',
   mesas:12,
   info:{horario:'',direccion:'',mapa:'',telefono:'',instagram:'',facebook:'',tiktok:'',web:''},

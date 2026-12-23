@@ -165,7 +165,7 @@ function tabCarta(t){t.oninput=t.onchange=null;
     <div class="acts"><button class="btn ic" data-smv="-1" ${i?'':'disabled'} aria-label="Subir apartado">↑</button><button class="btn ic" data-smv="1" ${i<secs.length-1?'':'disabled'} aria-label="Bajar apartado">↓</button>
     <button class="btn sm" data-sedit>Editar</button><button class="btn sm pri" data-dadd>+ Plato</button></div></header>
     ${ds.map((d,j)=>`<div class="dr${d.visible?'':' hid'}" data-dish="${d.id}">${d.poster?`<img src="${esc(media(d.poster))}" alt="" loading="lazy">`:'<span class="noimg"></span>'}
-      <div class="n" data-dedit><b>${esc(d.nombre||'Sin nombre')}</b><span>${[d.racion,d.agotado?'Agotado':'',d.visible?'':'Oculto',d.video?'':'Sin vídeo'].filter(Boolean).map(esc).join(' · ')}</span></div>
+      <div class="n" data-dedit><b>${esc(d.nombre||'Sin nombre')}</b><span>${[d.racion,(d.variantes||[]).length?'Con opciones':'',d.agotado?'Agotado':'',d.visible?'':'Oculto',d.video?'':'Sin vídeo'].filter(Boolean).map(esc).join(' · ')}</span></div>
       <span class="pr">${eur(d.precio)}</span>
       <div class="acts"><button class="btn ic" data-dmv="-1" ${j?'':'disabled'} aria-label="Subir plato">↑</button><button class="btn ic" data-dmv="1" ${j<ds.length-1?'':'disabled'} aria-label="Bajar plato">↓</button><button class="btn sm" data-dedit>Editar</button></div></div>`).join('')||'<p class="muted small" style="padding:10px 14px;margin:0">Sin platos todavía.</p>'}
   </section>`}).join(''):'<p class="muted">La carta está vacía. Empieza creando un apartado (por ejemplo «Entrantes»).</p>');
@@ -199,6 +199,8 @@ function secModal(s){const n=!s;s=s||{nombre:'',intro:'',visible:true};
 // dish editor
 function dishModal(d,secId){const n=!d;
   const st=n?{id:uuid(),seccion_id:secId,nombre:'',descripcion:'',precio:0,racion:'',etiqueta:'',alergenos:[],dietas:[],textos:[],hero:3,video:'',poster:'',agotado:false,visible:true}:JSON.parse(JSON.stringify(d));
+  // option groups: prices are edited as text and read when saving
+  st.variantes=(Array.isArray(st.variantes)?st.variantes:[]).map(g=>({...g,opciones:(g.opciones||[]).map(o=>({...o,precio:+o.precio?num(o.precio):'',alergenos:o.alergenos||[]}))}));
   const sel=(arr,k)=>arr.map(([key,lab])=>`<button type="button" class="chip${st[k].includes(key)?' on':''}" data-${k}="${key}">${esc(lab)}</button>`).join('');
   modal(`<h2>${n?'Nuevo plato':'Editar plato'}</h2>
   <div class="vbox"><div><video id="dv" muted playsinline loop controls crossorigin="anonymous" ${st.video?`src="${esc(media(st.video))}"`:''} ${st.poster?`poster="${esc(media(st.poster))}"`:''}></video></div>
@@ -217,16 +219,41 @@ function dishModal(d,secId){const n=!d;
    <label class="f">Etiqueta<input class="i" id="de" maxlength="30" value="${esc(st.etiqueta)}" placeholder="Nuevo, De la casa…"></label></div>
   <div class="f">Alérgenos que contiene<div class="chips" id="dal">${sel(ALG,'alergenos')}</div></div>
   <div class="f">Etiquetas de dieta<div class="chips" id="ddi">${sel(DIETAS,'dietas')}</div></div>
+  <div class="f">Opciones del plato<span class="h" style="font-weight:400">Punto de la carne, tamaño, extras… El precio de cada opción se suma al del plato; déjalo vacío si no cuesta más.</span><div class="ops" id="dop"></div>
+   <div class="row"><button type="button" class="btn sm" data-gadd="una">+ Elegir una (punto, tamaño…)</button><button type="button" class="btn sm" data-gadd="varias">+ Extras opcionales</button></div></div>
   <div class="f">Frases sobre el vídeo<span class="h" style="font-weight:400">Aparecen grandes en el segundo indicado, antes del momento final.</span><div class="cues" id="dc"></div><button type="button" class="btn sm" id="dca" style="align-self:flex-start">+ Frase</button></div>
   <div class="row">${sw('id="dvi"',st.visible,'Visible en la carta')}${sw('id="dag"',st.agotado,'Agotado')}</div>
   <div class="row">${n?'':'<button class="btn dan" id="dx">Borrar plato</button>'}<span class="grow"></span><button class="btn" id="dcn">Cancelar</button><button class="btn pri" id="dk">${n?'Crear plato':'Guardar'}</button></div>`);
   const cues=()=>{$('#dc').innerHTML=st.textos.map((c,i)=>`<div class="cue"><input class="i" data-ct="${i}" inputmode="decimal" value="${esc(c[0])}" aria-label="Segundo"><input class="i" data-cx="${i}" maxlength="40" value="${esc(c[1])}" aria-label="Frase"><button type="button" class="btn ic" data-cd="${i}" aria-label="Quitar frase">✕</button></div>`).join('')};cues();
-  $('#mIn').onclick=e=>{
+  const newOp=()=>({id:uuid().slice(0,8),nombre:'',precio:'',alergenos:[]});let algOpen=null;
+  const ops=()=>{$('#dop').innerHTML=st.variantes.map((g,i)=>`<div class="opg"><div class="oph"><input class="i" data-gn="${i}" maxlength="40" value="${esc(g.nombre)}" placeholder="${g.tipo==='una'?'Punto de la carne':'Extras'}" aria-label="Nombre del grupo"><span class="muted small">${g.tipo==='una'?'El cliente elige una':'El cliente elige las que quiera'}</span><button type="button" class="btn ic" data-gd="${i}" aria-label="Quitar grupo">✕</button></div>
+    ${g.opciones.map((o,j)=>`<div class="opr"><input class="i" data-on="${i}.${j}" maxlength="40" value="${esc(o.nombre)}" placeholder="${g.tipo==='una'?'Al punto':'Extra de queso'}" aria-label="Opción"><input class="i" data-op="${i}.${j}" inputmode="decimal" value="${esc(o.precio)}" placeholder="+0,00 €" aria-label="Precio que se suma"><button type="button" class="btn sm" data-oa="${i}.${j}">Alérgenos${o.alergenos.length?' ('+o.alergenos.length+')':''}</button><button type="button" class="btn ic" data-od="${i}.${j}" aria-label="Quitar opción">✕</button></div>
+      ${algOpen===o.id?`<div class="chips">${ALG.map(([k,l])=>`<button type="button" class="chip${o.alergenos.includes(k)?' on':''}" data-oal="${i}.${j}.${k}">${esc(l)}</button>`).join('')}</div>`:''}`).join('')}
+    <button type="button" class="btn sm" data-oadd="${i}" style="justify-self:start">+ Opción</button></div>`).join('')};ops();
+  // option buttons; true when the click was one of them
+  const opClick=e=>{const b=e.target.closest('#mIn button');if(!b)return false;const D=b.dataset,at=k=>D[k].split('.');
+    if(D.gadd)st.variantes.push({id:uuid().slice(0,8),nombre:'',tipo:D.gadd,opciones:D.gadd==='una'?[newOp(),newOp()]:[newOp()]});
+    else if(D.gd!=null)st.variantes.splice(+D.gd,1);
+    else if(D.oadd!=null)st.variantes[+D.oadd].opciones.push(newOp());
+    else if(D.od!=null){const [i,j]=at('od');st.variantes[i].opciones.splice(+j,1)}
+    else if(D.oa!=null){const [i,j]=at('oa'),id=st.variantes[i].opciones[j].id;algOpen=algOpen===id?null:id}
+    else if(D.oal!=null){const [i,j,k]=at('oal'),o=st.variantes[i].opciones[j];o.alergenos=o.alergenos.includes(k)?o.alergenos.filter(x=>x!==k):[...o.alergenos,k]}
+    else return false;ops();return true};
+  // groups ready to save, or the reason they aren't
+  const readOps=()=>{const out=[];for(const g of st.variantes){const nombre=g.nombre.trim(),os=[];
+      for(const o of g.opciones){const n=o.nombre.trim(),t=String(o.precio).replace(/^\s*\+/,'').trim();if(!n&&!t)continue;if(!n)return 'Hay una opción con precio pero sin nombre';
+        const p=t?parsePrice(t):0;if(p===null)return `Revisa el precio de «${n}», por ejemplo 1,50`;os.push({id:o.id,nombre:n,precio:p,alergenos:o.alergenos})}
+      if(!nombre&&!os.length)continue;if(!nombre)return 'Pon nombre al grupo de opciones (por ejemplo «Punto»)';
+      if(os.length<(g.tipo==='una'?2:1))return g.tipo==='una'?`«${nombre}» necesita al menos dos opciones`:`«${nombre}» no tiene opciones`;
+      out.push({id:g.id,nombre,tipo:g.tipo,opciones:os})}return out};
+  $('#mIn').onclick=e=>{if(opClick(e))return;
     const a=e.target.closest('[data-alergenos]');if(a){const k=a.dataset.alergenos;st.alergenos=st.alergenos.includes(k)?st.alergenos.filter(x=>x!==k):[...st.alergenos,k];a.classList.toggle('on');return}
     const b=e.target.closest('[data-dietas]');if(b){const k=b.dataset.dietas;st.dietas=st.dietas.includes(k)?st.dietas.filter(x=>x!==k):[...st.dietas,k];b.classList.toggle('on');return}
     const c=e.target.closest('[data-cd]');if(c){st.textos.splice(+c.dataset.cd,1);cues();return}
     if(e.target.id==='dca'){const v=$('#dv');st.textos.push([Math.round((v.currentTime||0)*10)/10,'']);cues();return}};
-  $('#mIn').oninput=e=>{const t=e.target;if(t.dataset.ct!=null)st.textos[+t.dataset.ct][0]=parseFloat(t.value.replace(',','.'))||0;if(t.dataset.cx!=null)st.textos[+t.dataset.cx][1]=t.value};
+  $('#mIn').oninput=e=>{const t=e.target,O=k=>{const [i,j]=t.dataset[k].split('.');return st.variantes[i].opciones[j]};
+    if(t.dataset.gn!=null)st.variantes[+t.dataset.gn].nombre=t.value;if(t.dataset.on!=null)O('on').nombre=t.value;if(t.dataset.op!=null)O('op').precio=t.value;
+    if(t.dataset.ct!=null)st.textos[+t.dataset.ct][0]=parseFloat(t.value.replace(',','.'))||0;if(t.dataset.cx!=null)st.textos[+t.dataset.cx][1]=t.value};
   $('#dhs').onclick=()=>{$('#dh').value=String(Math.round(($('#dv').currentTime||0)*10)/10).replace('.',',')};
   const prog=(on,txt)=>{$('#dp').hidden=!on;$('#dps').textContent=txt||'';$('#dk').disabled=on};
   // a frame of the video becomes the dish's picture
@@ -255,8 +282,9 @@ function dishModal(d,secId){const n=!d;
   $('#dcn').onclick=unmodal;
   $('#dk').onclick=async()=>{const precio=parsePrice($('#dpr').value);const nombre=$('#dn').value.trim();
     if(!nombre)return toast('El plato necesita un nombre');if(precio===null)return toast('Escribe un precio válido, por ejemplo 12,50');
+    const variantes=readOps();if(typeof variantes==='string')return toast(variantes);
     const row={nombre,descripcion:$('#dd').value.trim(),precio,racion:$('#dr').value.trim(),etiqueta:$('#de').value.trim(),seccion_id:$('#ds').value,
-      alergenos:st.alergenos,dietas:st.dietas,textos:st.textos.filter(c=>String(c[1]).trim()).map(c=>[+c[0]||0,String(c[1]).trim()]).sort((a,b)=>a[0]-b[0]),
+      alergenos:st.alergenos,dietas:st.dietas,variantes,textos:st.textos.filter(c=>String(c[1]).trim()).map(c=>[+c[0]||0,String(c[1]).trim()]).sort((a,b)=>a[0]-b[0]),
       hero:Math.max(0,parseFloat($('#dh').value.replace(',','.'))||3),video:st.video,poster:st.poster,visible:$('#dvi').checked,agotado:$('#dag').checked};
     $('#dk').disabled=true;
     try{if(n){const orden=E.dishes.filter(x=>x.seccion_id===row.seccion_id).length;chk(await sb.from('platos').insert({...row,id:st.id,restaurante_id:E.R.id,orden}))}
@@ -326,6 +354,8 @@ function tabFunciones(t){const D=E.draft;t.oninput=t.onchange=null;
    ${F('funciones.pedidos','Pedir desde la mesa (envía el pedido a la pantalla de cocina)',{type:'sw'})}
    ${F('funciones.codigo_qr','Pedir solo escaneando el QR de la mesa (cada QR lleva un código secreto)',{type:'sw'})}
    <p class="muted small" style="margin:0">Actívalo cuando las mesas ya tengan puestos los QR con código: los antiguos dejarán de servir para pedir.</p>
+   ${F('funciones.llamar_camarero','Botón «Llamar al camarero» (el aviso sale en la pantalla de cocina)',{type:'sw'})}
+   ${F('funciones.pedir_cuenta','Botón «Pedir la cuenta» (el aviso sale en la pantalla de cocina)',{type:'sw'})}
    ${F('funciones.alergenos','Filtro de alérgenos (los alérgenos de cada plato se muestran siempre)',{type:'sw'})}
    ${F('funciones.musica','Música al ver los vídeos',{type:'sw'})}
    <div class="row"><span class="muted small grow">Música: ${D.musica?'pista propia subida':'banda sonora por defecto'}</span>

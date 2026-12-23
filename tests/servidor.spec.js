@@ -9,9 +9,10 @@ const RPC = {
   crear_pedido: ['p_id', 'p_restaurante', 'p_mesa', 'p_items', 'p_notas', 'p_codigo'],
   codigos_mesas: ['p_restaurante'], cambiar_codigo: ['p_restaurante', 'p_mesa'],
   marcar_servido: ['p_marcas', 'p_servido'], cerrar_pedidos: ['p_ids'],
+  avisar: ['p_restaurante', 'p_mesa', 'p_tipo', 'p_codigo'],
   mis_pedidos: ['ids'], mi_acceso: [], limpiar: [],
 };
-const JSONB = ['p_items', 'p_marcas'];
+const JSONB = ['p_items', 'p_marcas', 'ajustes', 'variantes', 'extras', 'textos'];
 const seguro = s => { if (!/^[a-z_, *]+$/.test(s)) throw new Error('nombre raro: ' + s); return s; };
 
 async function atender({ email, fn, args, q }) {
@@ -22,6 +23,12 @@ async function atender({ email, fn, args, q }) {
       // el pedido se guarda, pero la respuesta no llega al móvil
       if (cortar === fn) { cortar = null; return { error: { message: 'Failed to fetch' } }; }
       return { data: fn === 'mis_pedidos' ? rows.map(x => x.r) : rows[0].r };
+    }
+    if (q.cambios) {
+      const ks = Object.keys(q.cambios), v = ks.map(k => JSONB.includes(k) ? JSON.stringify(q.cambios[k]) : q.cambios[k]);
+      await bd.como(email, `update ${seguro(q.tabla)} set ${ks.map((k, i) => `${seguro(k)} = $${i + 1}`).join(', ')} where ` +
+        q.donde.map(([c], i) => `${seguro(c)} = $${ks.length + i + 1}`).join(' and '), [...v, ...q.donde.map(d => d[1])]);
+      return { data: null };
     }
     let sql = `select ${seguro(q.columnas)} from ${seguro(q.tabla)}`;
     if (q.donde.length) sql += ' where ' + q.donde.map(([c], i) => `${seguro(c)} = $${i + 1}`).join(' and ');
@@ -187,4 +194,96 @@ test('con código en los QR: se imprime, se escanea, se pide y se cambia', async
   expect((await pedidos()).map(o => o.items[0].name)).toEqual(['Bravas', 'Brownie']);
   await c.emulateMedia({ media: 'print' }); // el botón no sale en el papel
   await expect(c.locator('.newcode').first()).toBeHidden();
+});
+
+async function panel(context, pestana) {
+  const a = await context.newPage();
+  await a.goto('/admin.html');
+  await a.locator('#le').fill('admin@test.es');
+  await a.locator('#lp').fill('clave-de-prueba');
+  await a.locator('#lb').click();
+  await expect(a.getByText('Restaurante de prueba')).toBeVisible();
+  await a.goto(`/admin.html#r/${ID.rest}/${pestana}`);
+  return a;
+}
+
+test('opciones de plato: se crean en el panel, se eligen en la carta y salen en cocina', async ({ context }) => {
+  const a = await panel(context, 'carta');
+  await a.locator(`[data-dish="${ID.chuleton}"] button[data-dedit]`).click();
+  await a.locator('[data-gadd="una"]').click();
+  await a.locator('[data-gn="0"]').fill('Punto');
+  await a.locator('[data-on="0.0"]').fill('Poco hecho');
+  await a.locator('#dk').click();
+  await expect(a.locator('#toast')).toContainText('al menos dos opciones');
+  await a.locator('[data-on="0.1"]').fill('Al punto');
+  await a.locator('[data-gadd="varias"]').click();
+  await a.locator('[data-gn="1"]').fill('Extras');
+  await a.locator('[data-on="1.0"]').fill('Salsa de queso');
+  await a.locator('[data-op="1.0"]').fill('1,50');
+  await a.locator('[data-oa="1.0"]').click();
+  await a.locator('[data-oal$=".leche"], [data-oal$=".lacteos"]').first().click();
+  await a.locator('#dk').click();
+  await expect(a.locator('#toast')).toContainText('Plato guardado');
+
+  const p = await abrir(context, 4);
+  await p.getByRole('button', { name: 'Añadir Chuletón', exact: true }).click();
+  await expect(p.locator('#opts')).toContainText('Leche');
+  await p.locator('#optadd').click();
+  await expect(p.locator('#opterr')).toHaveText('Falta elegir: Punto');
+  await p.getByText('Al punto').click();
+  await p.getByText('Salsa de queso').click();
+  await expect(p.locator('#optadd')).toContainText('49,50');
+  await p.locator('#optadd').click();
+  await p.getByRole('button', { name: 'Añadir Chuletón', exact: true }).click();
+  await p.getByText('Poco hecho').click();
+  await p.locator('#optadd').click();
+  await p.locator('#bag').click();
+  await expect(p.locator('.line')).toHaveCount(2); // cada combinación, en su línea
+  await expect(p.locator('.line').first()).toContainText('Al punto · Salsa de queso');
+  await p.locator('.line').first().getByRole('button', { name: 'Añadir uno' }).click();
+  await expect(p.locator('.tot')).toContainText('147,00');
+  await p.locator('#osend').click();
+  await expect(p.locator('#sheet')).toContainText('¡Pedido enviado!');
+  await expect(p.locator('#sheet')).toContainText('147,00');
+
+  await a.close(); // el personal entra con su usuario, no con el del administrador
+  const c = await cocinaDe(context);
+  await expect(c.locator('.ln', { hasText: 'Al punto · Salsa de queso' })).toContainText('2×');
+  await expect(c.locator('.ln', { hasText: 'Poco hecho' })).toContainText('1×');
+
+  // se quita una opción con la carta abierta: la carta lo dice y no se envía
+  await p.locator('#okclose').click();
+  await p.getByRole('button', { name: 'Añadir Chuletón', exact: true }).click();
+  await p.getByText('Al punto').click();
+  await p.locator('#optadd').click();
+  await bd.db.exec(`update platos set variantes = '[]' where id = '${ID.chuleton}'`);
+  await p.locator('#bag').click();
+  await p.locator('#osend').click();
+  await expect(p.locator('#oerr')).toContainText('opciones de: Chuletón');
+});
+
+test('avisos: cada botón se activa en el panel, llega a cocina y se atiende', async ({ context }) => {
+  const p = await abrir(context, 4);
+  await expect(p.locator('#call')).toBeHidden(); // apagados mientras no se activen
+  const a = await panel(context, 'funciones');
+  await a.locator('label.sw', { hasText: 'Pedir la cuenta' }).click();
+  await a.locator('#sbk').click();
+  await expect(a.locator('#toast')).toContainText('Guardado');
+  await a.close();
+
+  await p.reload();
+  await p.locator('#go').click();
+  await p.locator('#call').click();
+  await expect(p.locator('[data-call]')).toHaveText(['Pedir la cuenta']); // solo el que se ha activado
+  await p.locator('[data-call="cuenta"]').click();
+  await expect(p.locator('#sheet')).toContainText('Cuenta pedida');
+
+  const c = await cocinaDe(context);
+  const fila = c.locator('.callrow', { hasText: 'Mesa 4' });
+  await expect(fila).toContainText('Pide la cuenta');
+  await fila.locator('[data-attend]').click();
+  await expect(c.locator('.callrow')).toHaveCount(0);
+  await expect.poll(async () => (await bd.db.query('select atendido from avisos')).rows).toEqual([{ atendido: true }]);
+  await c.waitForTimeout(1500);
+  await expect(c.locator('.callrow')).toHaveCount(0);
 });

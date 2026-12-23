@@ -99,3 +99,16 @@ test('ya no hay reservas y el enlace antiguo lleva a Mesas', async ({ page }) =>
   await page.locator('#nmesas').fill('40'); // no se imprimen QR de mesas que no existen
   await expect(page.locator('#qgrid figure')).toHaveCount(12);
 });
+
+test('avisos en la demostración: llamar al camarero y pedir la cuenta', async ({ context }) => {
+  const p = await abrirMesa(context, 4);
+  await p.locator('#call').click();
+  await p.locator('[data-call="camarero"]').click();
+  await expect(p.locator('#sheet')).toContainText('Camarero avisado');
+  await p.locator('[data-call="cuenta"]').click();
+  const cocina = await context.newPage();
+  await cocina.goto('/#cocina');
+  await expect(cocina.locator('.callrow')).toHaveCount(2);
+  await cocina.locator('.callrow.camarero [data-attend]').click();
+  await expect(cocina.locator('.callrow')).toHaveCount(1);
+});

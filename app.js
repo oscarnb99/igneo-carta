@@ -153,10 +153,30 @@ fs.addEventListener('pointerup',e=>{if(mx){const dx=e.clientX-mx[0],dy=e.clientY
 $('#fprev').onclick=()=>goTo(-1);$('#fnext').onclick=()=>goTo(1);
 $('#fx').onclick=()=>closeSpot(0,40);
 $('#fsnd').onclick=()=>{musicOn=!musicOn;$('#fsw').setAttribute('d',musicOn?'M16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12':'M17 9l4 6M21 9l-4 6');$('#fsnd').setAttribute('aria-label',musicOn?'Silenciar música':'Activar música');if(musicOn&&cur)songOn();else songOff()};
-$('#fadd').onclick=()=>{if(cur&&!cur.agotado){add(cur.id);toast(`${cur.name} añadida`)}};
+$('#fadd').onclick=()=>{if(cur&&!cur.agotado)pick(cur.id)};
 
 const count=()=>Object.values(cart).reduce((a,b)=>a+b,0);
-const total=()=>Object.entries(cart).reduce((a,[i,q])=>a+byId[i].price*q,0);
+// ---- dish options (cooking point, size, extras). A cart line is a dish, or a dish with its
+// chosen options: "<dish>" or "<dish>|<option>,<option>"
+const groups=d=>(Array.isArray(d.variantes)?d.variantes:[]).filter(g=>g&&Array.isArray(g.opciones)&&g.opciones.length);
+function line(k){const [id,o]=k.split('|'),d=byId[id];if(!d)return null;
+  const ids=o?o.split(','):[],gs=groups(d),sel=gs.flatMap(g=>g.opciones.filter(x=>ids.includes(x.id)));
+  // still orderable: every option exists and each "choose one" group has exactly one
+  const ok=!d.agotado&&sel.length===ids.length&&gs.every(g=>g.tipo!=='una'||g.opciones.filter(x=>ids.includes(x.id)).length===1);
+  return {id,ids,ok,name:d.name,op:sel.map(x=>x.nombre),price:sel.reduce((a,x)=>a+(+x.precio||0),d.price)}}
+function pick(id){const d=byId[id];if(groups(d).length)return optSheet(d);add(id);toast(`${d.name} añadida`)}
+function optSheet(d){
+  const alg=x=>(x.alergenos||[]).filter(k=>ALN[k]);
+  sheet(`<h2>${esc(d.name)}</h2><form id="opts" data-dish="${esc(d.id)}">${groups(d).map((g,i)=>`<fieldset class="og"><legend>${esc(g.nombre)} <i>${g.tipo==='una'?'Elige una':'Opcional'}</i></legend>
+    ${g.opciones.map(x=>{const al=alg(x),no=al.some(k=>avoid.includes(k));return `<label class="oo"><input type="${g.tipo==='una'?'radio':'checkbox'}" name="g${i}" value="${esc(x.id)}"><span>${esc(x.nombre)}${al.length?`<small${no?' class="warn"':''}>${no?'⚠ ':''}${esc(al.map(k=>ALN[k]).join(' · '))}</small>`:''}</span>${+x.precio?`<em>+${eur(+x.precio)}</em>`:''}</label>`}).join('')}</fieldset>`).join('')}
+    <p class="oerr" id="opterr" role="alert"></p><button class="cta" id="optadd">Añadir · ${eur(d.price)}</button></form>`)}
+const optKey=f=>{const ids=[...f.querySelectorAll('input:checked')].map(i=>i.value);return f.dataset.dish+(ids.length?'|'+ids.join(','):'')};
+$('#sheet').addEventListener('change',e=>{const f=e.target.closest('#opts');if(!f)return;const l=line(optKey(f));$('#opterr').textContent='';if(l)$('#optadd').textContent='Añadir · '+eur(l.price)});
+$('#sheet').addEventListener('submit',e=>{const f=e.target.closest('#opts');if(!f)return;e.preventDefault();
+  const k=optKey(f),l=line(k);if(!l)return unsheet();
+  if(!l.ok){const g=groups(byId[l.id]).find(g=>g.tipo==='una'&&!g.opciones.some(x=>l.ids.includes(x.id)));$('#opterr').textContent=g?`Falta elegir: ${g.nombre}`:'Este plato acaba de cambiar. Ciérralo y vuelve a abrirlo.';return}
+  add(k);unsheet();toast(`${l.name} añadida`)});
+const total=()=>Object.entries(cart).reduce((a,[k,q])=>a+line(k).price*q,0);
 function add(id,n=1){cart[id]=(cart[id]||0)+n;if(cart[id]<=0)delete cart[id];$('#cnt').textContent=count()||''}
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),1700)}
 function sheet(h){$('#sheetIn').innerHTML=h;$('#sheet').classList.add('open');$('#scrim').classList.add('open')}
@@ -189,7 +209,7 @@ $('#sheet').addEventListener('click',e=>{
 const LG=()=>window.LEGAL||{};
 const LEGALTXT={
  alergenos:()=>`<h2>Alérgenos</h2><p>Cada plato indica cuáles de los 14 alérgenos de declaración obligatoria contiene, según el Reglamento (UE) 1169/2011.</p>
-  <table class="atab">${all.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(algText(d))}</td></tr>`).join('')}</table>
+  <table class="atab">${all.map(d=>`<tr><td>${esc(d.name)}</td><td>${esc(algText(d))}${groups(d).flatMap(g=>g.opciones).filter(x=>(x.alergenos||[]).length).map(x=>`<br><small>Con «${esc(x.nombre)}»: ${esc(x.alergenos.map(k=>ALN[k]).filter(Boolean).join(' · '))}</small>`).join('')}</td></tr>`).join('')}</table>
   <p>En la cocina se trabaja con todos estos alérgenos, por lo que puede haber trazas. Si tienes una alergia o intolerancia grave, avisa al personal antes de pedir.</p>`,
  aviso:()=>`<h2>Aviso legal</h2>
   <p>En cumplimiento del artículo 10 de la Ley 34/2002, de servicios de la sociedad de la información y de comercio electrónico (LSSI-CE), se informa de que esta carta digital pertenece a:</p>
@@ -199,7 +219,7 @@ const LEGALTXT={
   <p><b>Responsabilidad.</b> ${esc(LG().nombre)} procura que la información esté al día, pero la carta puede cambiar según el mercado y la temporada.</p>`,
  privacidad:()=>`<h2>Privacidad</h2>
   <p><b>Responsable.</b> ${esc(LG().titular)} (${esc(LG().nif)}), ${esc(LG().domicilio)}. Contacto: ${esc(LG().email)}.</p>
-  <p><b>Qué datos tratamos.</b> Al pedir desde la mesa: número de mesa, platos y notas para cocina. No pedimos nombre, teléfono ni ningún otro dato personal.</p>
+  <p><b>Qué datos tratamos.</b> Al pedir desde la mesa: número de mesa, platos, opciones y notas para cocina, y los avisos al personal. No pedimos nombre, teléfono ni ningún otro dato personal.</p>
   <p><b>Para qué.</b> Preparar y servir tu pedido. No enviamos publicidad.</p>
   <p><b>Base legal.</b> La gestión del pedido que tú solicitas (artículo 6.1.b del Reglamento General de Protección de Datos).</p>
   <p><b>Cuánto tiempo.</b> Los pedidos se conservan hasta el cierre del servicio del día.</p>
@@ -209,23 +229,23 @@ const LEGALTXT={
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-legal]');if(!b)return;sheet(`<div class="grab"></div><div class="legaltxt">${LEGALTXT[b.dataset.legal]()}</div>`)});
 markAlg();
-function bag(){const ks=Object.keys(cart);sheet(`<h2>Tu pedido</h2>${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(byId[i].name)}</div><div class="q"><button data-q="${i}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${i}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(byId[i].price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada.</p>'}
+function bag(){const ks=Object.keys(cart);sheet(`<h2>Tu pedido</h2>${ks.length?ks.map(i=>`<div class="line"><div class="nm">${esc(line(i).name)}</div><div class="q"><button data-q="${i}" data-n="-1" aria-label="Quitar uno">−</button><span style="width:22px;text-align:center">${cart[i]}</span><button data-q="${i}" data-n="1" aria-label="Añadir uno">+</button></div><div class="pr">${eur(line(i).price*cart[i])}</div></div>`).join(''):'<p style="color:var(--mut)">Aún no has añadido nada.</p>'}
 <div class="tot"><span>Total</span><span>${eur(total())}</span></div><button class="cta" id="send" ${ks.length?'':'disabled'}>Enviar a cocina · Mesa 12</button><p style="color:var(--mut);font-size:12px">Prototipo: el pedido no se envía a ningún sitio.</p>`)}
 // the menu changed in the admin panel: rebuild in place, keep the guest's cart
 function setMenu(next){
   M=next;all.length=0;Object.keys(byId).forEach(k=>delete byId[k]);
   M.forEach(s=>s.dishes.forEach(d=>{d.sec=s;d.alg=d.alg||[];all.push(d);byId[d.id]=d}));
   ORDER=all.filter(d=>!d.oculto&&d.video).map(d=>d.id);
-  Object.keys(cart).forEach(k=>{if(!byId[k]||byId[k].agotado)delete cart[k]});$('#cnt').textContent=count()||'';
+  Object.keys(cart).forEach(k=>{const l=line(k);if(!l||!l.ok)delete cart[k]});$('#cnt').textContent=count()||'';
   if(cur&&!byId[cur.id])closeSpot(0,40);else if(cur)cur=byId[cur.id];
   const y=scrollY;paint();markAlg();scrollTo(0,y);
 }
-window.IG={byId,cart,all,eur,esc,sheet,unsheet,toast,add,total,count,ALN,setMenu};
+window.IG={byId,cart,line,all,eur,esc,sheet,unsheet,toast,add,total,count,ALN,setMenu};
 $('#bag').onclick=()=>window.Ops?Ops.bag():bag();
 
 document.addEventListener('click',e=>{
   const o=e.target.closest('[data-open]');if(o){Music.unlock();openSpot(o.dataset.open);return}
-  const a=e.target.closest('[data-add]');if(a){if(byId[a.dataset.add].agotado)return;add(a.dataset.add);toast(`${byId[a.dataset.add].name} añadida`);return}
+  const a=e.target.closest('[data-add]');if(a){if(!byId[a.dataset.add].agotado)pick(a.dataset.add);return}
   const q=e.target.closest('[data-q]');if(q){add(q.dataset.q,+q.dataset.n);window.Ops?Ops.bag():bag();return}
 });
 document.addEventListener('keydown',e=>{

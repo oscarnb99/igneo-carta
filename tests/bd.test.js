@@ -167,6 +167,64 @@ test('la vía antigua sigue abierta tras el paso 2 y queda cerrada tras el 3', a
   await pedir([{ id: ID.bravas, qty: 1 }]);
   await bd.aplicar(4);
   await assert.rejects(pedir([{ id: ID.bravas, qty: 1 }], { mesa: 13 }), /de la 1 a la 12/);
-  await bd.aplicar(2); await bd.aplicar(3); await bd.aplicar(4); await bd.aplicar(5); await bd.aplicar(5); // se pueden repetir sin romper nada
+  await bd.aplicar(2); await bd.aplicar(3); await bd.aplicar(4); await bd.aplicar(5); await bd.aplicar(6); await bd.aplicar(6); // se pueden repetir sin romper nada
   await pedir([{ id: ID.bravas, qty: 1 }]);
+});
+
+const GRUPOS = [
+  { id: 'g1', nombre: 'Punto', tipo: 'una', opciones: [{ id: 'poco', nombre: 'Poco hecho', precio: 0 }, { id: 'punto', nombre: 'Al punto', precio: 0 }] },
+  { id: 'g2', nombre: 'Extras', tipo: 'varias', opciones: [{ id: 'salsa', nombre: 'Salsa', precio: 1.5 }, { id: 'sinsal', nombre: 'Sin sal' }] }];
+const conOpciones = () => bd.db.query('update platos set variantes=$1 where id=$2', [JSON.stringify(GRUPOS), ID.chuleton]);
+
+test('las opciones llevan el precio de la carta y cada combinación es una línea', async () => {
+  await conOpciones();
+  const c = (op, qty = 1) => ({ id: ID.chuleton, qty, op });
+  const o = await pedir([c(['salsa', 'punto']), c(['punto', 'salsa', 'salsa'], 2), c(['poco']), { id: ID.bravas, qty: 1 }]);
+  assert.deepEqual(o.items.map(i => [i.name, i.qty, i.price, i.op]), [
+    ['Chuletón', 3, 49.5, ['Al punto', 'Salsa']], ['Chuletón', 1, 48, ['Poco hecho']], ['Bravas', 1, 6.5, undefined]]);
+  assert.equal(o.total, 203);
+});
+
+test('rechaza opciones que faltan, sobran o no existen', async () => {
+  await conOpciones();
+  for (const op of [undefined, [], ['salsa'], ['punto', 'poco'], ['punto', 'inventada']])
+    await assert.rejects(pedir([{ id: ID.chuleton, qty: 1, op }]), /opciones de: Chuletón/, JSON.stringify(op));
+  await assert.rejects(pedir([{ id: ID.bravas, qty: 1, op: ['salsa'] }]), /opciones de: Bravas/);
+  for (const op of ['punto', null, { a: 1 }, ['x'.repeat(2000)]]) await assert.rejects(pedir([{ id: ID.chuleton, qty: 1, op }]), /no es válido/);
+  assert.equal(await contar(), 0);
+});
+
+const avisar = (tipo, { mesa = 4, codigo = null } = {}) => bd.como(null, 'select avisar($1,$2,$3,$4)', [ID.rest, mesa, tipo, codigo]);
+const avisos = async email => (await bd.como(email, 'select mesa, tipo, atendido, creado from avisos order by tipo'));
+test('cada aviso funciona solo si el restaurante lo activa', async () => {
+  await assert.rejects(avisar('camarero'), /no se puede avisar/);
+  await bd.db.exec(`update restaurantes set ajustes='{"funciones":{"pedir_cuenta":true}}'`);
+  await assert.rejects(avisar('camarero'), /no se puede avisar/);
+  for (const t of ['otro', null]) await assert.rejects(avisar(t), /no se puede avisar/);
+  await avisar('cuenta');
+  await assert.rejects(avisar('cuenta', { mesa: 13 }), /de la 1 a la 12/);
+  await bd.db.exec(`update restaurantes set ajustes='{"funciones":{"pedir_cuenta":true,"codigo_qr":true}}'`);
+  await assert.rejects(avisar('cuenta'), /Escanea otra vez/);
+  await avisar('cuenta', { mesa: 5, codigo: (await codigos(COCINA))[5] });
+  await bd.db.exec("update restaurantes set estado='suspendido'");
+  await assert.rejects(avisar('cuenta'), /no se puede avisar/);
+});
+
+test('insistir no repite el aviso, y solo lo atiende el personal del restaurante', async () => {
+  await bd.db.exec(`update restaurantes set ajustes='{"funciones":{"pedir_cuenta":true,"llamar_camarero":true}}'`);
+  await avisar('camarero'); await avisar('cuenta');
+  const antes = await avisos(COCINA);
+  await avisar('camarero');
+  assert.deepEqual(await avisos(COCINA), antes);
+  assert.deepEqual(await avisos(AJENO), []);
+  await assert.rejects(avisos(null), /permission denied/);
+  const atender = email => bd.como(email, "update avisos set atendido=true where mesa=4 and tipo='camarero'");
+  await assert.rejects(atender(null), /permission denied/);
+  await atender(AJENO);
+  assert.deepEqual((await avisos(COCINA)).map(a => a.atendido), [false, false]);
+  await atender(COCINA);
+  assert.deepEqual((await avisos(COCINA)).map(a => a.atendido), [true, false]);
+  await avisar('camarero'); // vuelve a llamar
+  assert.deepEqual((await avisos(COCINA)).map(a => a.atendido), [false, false]);
+  await assert.rejects(bd.como(COCINA, 'update avisos set mesa=9'), /permission denied/);
 });
